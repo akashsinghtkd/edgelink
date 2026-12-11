@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EdgeLink — One mouse and keyboard for your Mac and PC</title>
+  <meta name="description" content="Move your pointer off the edge of your Mac and keep working on your Windows PC. Shared clipboard, drag-to-arrange screens, end-to-end encrypted. Free for Mac and Windows.">
+  <meta property="og:title" content="EdgeLink — One mouse and keyboard for every computer">
+  <meta property="og:description" content="Glide from your Mac to your PC with one mouse and keyboard. Copy on one, paste on the other.">
+  <meta name="theme-color" content="#0b1020">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css?v=5">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+  </script>
+</head>
+<body>
+  <!-- ============================================================ nav -->
+  <header class="nav" id="nav">
+    <a class="brand" href="#top" aria-label="EdgeLink home">
+      <img src="assets/logo.svg" alt="" width="30" height="30">
+      <span>EdgeLink</span>
+    </a>
+    <nav class="nav-links" aria-label="Main">
+      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="#arrange">Arrange</a>
+      <a href="#security">Security</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="btn btn-small btn-primary" href="#download">Download</a>
+  </header>
+
+  <main id="top">
+    <!-- ========================================================== hero -->
+    <section class="hero">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="hero-copy">
+        <p class="eyebrow reveal"><span class="pulse"></span> Free for Mac &amp; Windows</p>
+        <h1 class="reveal">One mouse. One keyboard.<br><span class="grad">Every computer.</span></h1>
+        <p class="lede reveal">Move your pointer off the edge of your Mac and keep working on your PC — like it's one big desk. Copy on one, paste on the other.</p>
+        <div class="cta reveal">
+          <a class="btn btn-primary btn-lg" data-dl="mac" href="#download">
+            <svg class="os" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.2-2.8.8-3.5.8-.7 0-1.8-.8-3-.8-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.6zM14.2 5.6c.6-.8 1.1-1.8 1-2.9-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.8 1 .1 2.1-.5 2.7-1.3z"/></svg>
+            Download for Mac
+          </a>
+          <a class="btn btn-ghost btn-lg" data-dl="win" href="#download">
+            <svg class="os" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.4 4.5v7H3zM11.3 4.4 21 3v8.5h-9.7zM3 12.4h7.4v7.1L3 18.5zM11.3 12.4H21V21l-9.7-1.4z"/></svg>
+            Download for Windows
+          </a>
+        </div>
+        <p class="fine reveal">macOS 12+ · Windows 10 &amp; 11 · Works over your home Wi‑Fi</p>
+      </div>
+
+      <div class="stage reveal" id="stage">
+        <canvas id="scene" aria-label="Animation: the pointer moves from a MacBook to a Windows PC, and a copied photo is pasted on the PC"></canvas>
+        <div class="stage-fallback" aria-hidden="true"></div>
+        <ol class="steps-live" id="steps-live">
+          <li data-step="0"><span>1</span> Copy on your Mac</li>
+          <li data-step="1"><span>2</span> Glide past the edge</li>
+          <li data-step="2"><span>3</span> Paste on your PC</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ============================================================ logos/trust -->
+    <section class="strip">
+      <div class="strip-inner">
+        <div><strong>Any</strong> mouse or keyboard</div>
+        <div><strong>End-to-end</strong> encrypted</div>
+        <div><strong>No</strong> account needed</div>
+        <div><strong>Native</strong> &amp; lightweight</div>
+      </div>
+    </section>
+
+    <!-- ========================================================= how -->
+    <section class="section" id="how">
+      <div class="section-head reveal">
+        <p class="kicker">How it works</p>
+        <h2>Set up once. Then forget it's there.</h2>
+        <p class="sub">Three steps, about a minute. After that your computers find each other and reconnect on their own.</p>
+      </div>
+      <div class="how-grid">
+        <article class="how-card reveal">
+          <div class="how-art art-install" aria-hidden="true">
+            <div class="mini mac"><i></i></div>
+            <div class="mini pc"><i></i></div>
+          </div>
+          <span class="num">01</span>
+          <h3>Install on both</h3>
+          <p>Open EdgeLink on your Mac and on your PC. They find each other on your Wi‑Fi automatically.</p>
+        </article>
+        <article class="how-card reveal">
+          <div class="how-art art-code" aria-hidden="true">
+            <div class="code-chip">482 913</div>
+            <div class="code-chip alt">482 913</div>
+          </div>
+          <span class="num">02</span>
+          <h3>Approve with a code</h3>
+          <p>Click Connect on your Mac. Your PC shows the same six‑digit code — click Yes. That's it, they're paired.</p>
+        </article>
+        <article class="how-card reveal">
+          <div class="how-art art-arrange" aria-hidden="true">
+            <div class="blk a"></div><div class="blk b"></div><div class="edge"></div>
+          </div>
+          <span class="num">03</span>
+          <h3>Arrange your screens</h3>
+          <p>Drag your PC's screen to where it sits on your desk — left, right, above, below, even partly offset.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===================================================== features -->
+    <section class="section" id="features">
+      <div class="section-head reveal">
+        <p class="kicker">Features</p>
+        <h2>Everything you need. Nothing you don't.</h2>
+      </div>
+      <div class="feat-grid">
+        <article class="feat big reveal">
+          <div class="feat-icon"><svg viewBox="0 0 24 24"><path d="M4 4l7 16 2.2-6.8L20 11z"/></svg></div>
+          <h3>Seamless edge crossing</h3>
+          <p>Your pointer glides onto the next screen exactly where you'd expect, at the right height — even when your screens are different sizes.</p>
+          <div class="feat-demo crossing" aria-hidden="true"><div class="scr l"></div><div class="scr r"></div><div class="dot"></div></div>
+        </article>
+        <article class="feat big reveal">
+          <div class="feat-icon"><svg viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><rect x="9" y="2.5" width="6" height="3" rx="1"/></svg></div>
+          <h3>Shared clipboard</h3>
+          <p>Copy text or an image on one computer and paste it on the other. Passwords from password managers are never shared.</p>
+          <div class="feat-demo clip" aria-hidden="true"><div class="scr l"></div><div class="scr r"></div><div class="card"></div></div>
+        </article>
+        <article class="feat reveal">
+          <div class="feat-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="9" height="7" rx="1.5"/><rect x="12" y="10" width="9" height="9" rx="1.5"/></svg></div>
+          <h3>Arrange like Displays</h3>
+          <p>A familiar drag‑to‑arrange view, using each screen's real size and scaling.</p>
+        </article>
+        <article class="feat reveal">
+          <div class="feat-icon"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+          <h3>Encrypted end to end</h3>
+          <p>Every movement, key and copy is encrypted. Nothing leaves your home network.</p>
+        </article>
+        <article class="feat reveal">
+          <div class="feat-icon"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/></svg></div>
+          <h3>Reconnects by itself</h3>
+          <p>Restart either computer and they pick up where they left off — no clicks.</p>
+        </article>
+        <article class="feat reveal">
+          <div class="feat-icon"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="11" rx="2"/><path d="M6 11h.01M10 11h.01M14 11h.01M18 11h.01M7 14.5h10"/></svg></div>
+          <h3>Mac shortcuts on Windows</h3>
+          <p>⌘C, ⌘V and friends just work — Command becomes Ctrl automatically.</p>
+        </article>
+        <article class="feat reveal">
+          <div class="feat-icon"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="5" ry="8"/><path d="M12 4v5"/></svg></div>
+          <h3>Any mouse, any keyboard</h3>
+          <p>Wired, Bluetooth, USB receiver or your MacBook's trackpad. No special hardware.</p>
+        </article>
+        <article class="feat reveal">
+          <div class="feat-icon"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
+          <h3>Fast &amp; light</h3>
+          <p>A tiny native app written in Rust. Lives quietly in your menu bar and system tray.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ====================================================== arrange demo -->
+    <section class="section arrange" id="arrange">
+      <div class="arrange-copy reveal">
+        <p class="kicker">Try it</p>
+        <h2>Put your screens where they really are.</h2>
+        <p class="sub">Drag the PC around the Mac. The green line shows where your pointer will cross — only the part of the edge that touches.</p>
+        <ul class="ticks">
+          <li>Snaps to any side</li>
+          <li>Partial edges, like a monitor set lower</li>
+          <li>Real sizes and display scaling</li>
+        </ul>
+      </div>
+      <div class="arrange-demo reveal" id="arrange-demo" aria-label="Interactive demo: drag the PC screen around the Mac screen">
+        <div class="ad-screen ad-mac" id="ad-mac"><b>MacBook</b><small>1710 × 1112</small></div>
+        <div class="ad-screen ad-pc" id="ad-pc" tabindex="0" role="button" aria-label="PC screen, drag or use arrow keys to move it"><b>Windows PC</b><small>1920 × 1080</small></div>
+        <div class="ad-edge" id="ad-edge"></div>
+        <div class="ad-ghost" id="ad-ghost"></div>
+        <p class="ad-hint" id="ad-hint">Drag me ↖</p>
+      </div>
+    </section>
+
+    <!-- ===================================================== security -->
+    <section class="section security" id="security">
+      <div class="sec-card reveal">
+        <div class="sec-visual" aria-hidden="true">
+          <div class="lock-ring"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+          <div class="orbit o1"></div><div class="orbit o2"></div>
+        </div>
+        <div class="sec-copy">
+          <p class="kicker light">Private by design</p>
+          <h2>You approve every computer. Once.</h2>
+          <ul class="sec-list">
+            <li><b>You decide who connects.</b> A new computer only joins after you click Yes on it and the codes match.</li>
+            <li><b>Modern encryption.</b> X25519 key exchange and ChaCha20‑Poly1305 — fresh keys for every session.</li>
+            <li><b>Stays on your network.</b> No accounts, no cloud, no tracking. Your keystrokes never touch the internet.</li>
+            <li><b>Secrets stay secret.</b> Passwords copied from password managers are never shared.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== download -->
+    <section class="section" id="download">
+      <div class="section-head reveal">
+        <p class="kicker">Download</p>
+        <h2>Get EdgeLink — free.</h2>
+        <p class="sub">Install it on both computers. Your Mac shares its mouse and keyboard; your PC receives them.</p>
+      </div>
+      <div class="dl-grid">
+        <article class="dl-card reveal" id="dl-mac">
+          <svg class="dl-os" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.2-2.8.8-3.5.8-.7 0-1.8-.8-3-.8-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.6zM14.2 5.6c.6-.8 1.1-1.8 1-2.9-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.8 1 .1 2.1-.5 2.7-1.3z"/></svg>
+          <h3>EdgeLink for Mac</h3>
+          <p class="meta">macOS 12 Monterey or later · Apple silicon &amp; Intel</p>
+          <a class="btn btn-primary btn-lg block" data-dl="mac" href="#">Download for Mac</a>
+          <details class="dl-help">
+            <summary>First time opening it?</summary>
+            <ol>
+              <li>Unzip and drag <b>EdgeLink</b> to Applications.</li>
+              <li>Open it. If macOS says it can't check the app, right‑click it → <b>Open</b>.</li>
+              <li>Turn on EdgeLink in <b>System Settings › Privacy &amp; Security › Accessibility</b>.</li>
+            </ol>
+          </details>
+        </article>
+        <article class="dl-card reveal" id="dl-win">
+          <svg class="dl-os" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.4 4.5v7H3zM11.3 4.4 21 3v8.5h-9.7zM3 12.4h7.4v7.1L3 18.5zM11.3 12.4H21V21l-9.7-1.4z"/></svg>
+          <h3>EdgeLink for Windows</h3>
+          <p class="meta">Windows 10 or 11 · 64‑bit</p>
+          <a class="btn btn-primary btn-lg block" data-dl="win" href="#">Download for Windows</a>
+          <details class="dl-help">
+            <summary>First time opening it?</summary>
+            <ol>
+              <li>Run the downloaded file.</li>
+              <li>If Windows shows “Windows protected your PC”, click <b>More info</b> → <b>Run anyway</b>.</li>
+              <li>Allow it on <b>Private</b> networks when Windows asks.</li>
+            </ol>
+          </details>
+        </article>
+      </div>
+      <p class="dl-version reveal" id="dl-version">Latest version 0.5 · <a href="#" id="dl-all">All releases</a></p>
+    </section>
+
+    <!-- ========================================================== faq -->
+    <section class="section faq" id="faq">
+      <div class="section-head reveal">
+        <p class="kicker">FAQ</p>
+        <h2>Questions, answered.</h2>
+      </div>
+      <div class="faq-list">
+        <details class="reveal"><summary>Do I need a special mouse or keyboard?</summary><p>No. Any mouse or keyboard connected to your Mac works — wired, Bluetooth, a USB receiver, or the MacBook's own trackpad and keyboard.</p></details>
+        <details class="reveal"><summary>Do both computers need to be on the same network?</summary><p>Yes — the same Wi‑Fi or wired network at home or in the office. EdgeLink never sends your input over the internet.</p></details>
+        <details class="reveal"><summary>What happens when I restart?</summary><p>EdgeLink starts with your computer and reconnects automatically. You only approve a computer once.</p></details>
+        <details class="reveal"><summary>Can I copy files between computers?</summary><p>Text and images today. Copying files is coming in a later update.</p></details>
+        <details class="reveal"><summary>My pointer is stuck on the other screen!</summary><p>Press <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>Command</kbd> + <kbd>Esc</kbd> on your Mac to bring it straight back.</p></details>
+        <details class="reveal"><summary>Does it work with Android or iPhone?</summary><p>Android support is planned. iPhone and iPad don't allow apps to receive a mouse and keyboard this way.</p></details>
+      </div>
+    </section>
+
+    <!-- ===================================================== final cta -->
+    <section class="final reveal">
+      <h2>Your desk, connected.</h2>
+      <p>Free, private, and ready in a minute.</p>
+      <div class="cta center">
+        <a class="btn btn-primary btn-lg" data-dl="mac" href="#download">Download for Mac</a>
+        <a class="btn btn-light btn-lg" data-dl="win" href="#download">Download for Windows</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="brand small"><img src="assets/logo.svg" alt="" width="22" height="22"><span>EdgeLink</span></div>
+    <p>Made for people with more than one computer on their desk.</p>
+    <p class="muted">© <span id="year">2026</span> EdgeLink<span id="src-wrap"> · <a href="#" id="src-link">Source code</a></span></p>
+  </footer>
+
+  <script type="module" src="main.js?v=5"></script>
+  <script type="module" src="hero3d.js?v=5"></script>
+</body>
+</html>
