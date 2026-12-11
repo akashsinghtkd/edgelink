@@ -4,7 +4,7 @@
 //! Layout: a home screen showing every computer, and a page per computer with
 //! a sidebar (Arrangement, Clipboard, Keys, Device/Settings).
 
-use super::theme::{self, bold, medium, palette, regular, Icon};
+use crate::theme::{self, bold, medium, palette, regular, Icon};
 use super::{arrange, capture, macos, Host, Status, ONLINE_FOR};
 use crate::common::log;
 use eframe::egui::{self, pos2, vec2, Align, Align2, Color32, Layout, Rect, RichText, Sense};
@@ -809,7 +809,7 @@ impl App {
             })
         });
         if let Some(img) = shot {
-            if let Err(e) = write_bmp(&path, &img) {
+            if let Err(e) = theme::write_bmp(&path, &img) {
                 log(format!("screenshot failed: {e}"));
             }
             std::process::exit(0);
@@ -831,32 +831,6 @@ fn keycap(ui: &mut egui::Ui, text: &str) {
     ui.painter().rect(r.translate(vec2(0.0, 2.0)), 7.0_f32, p.border, egui::Stroke::NONE);
     ui.painter().rect(r, 7.0_f32, p.card, egui::Stroke::new(1.0_f32, p.border));
     ui.painter().galley(pos2(r.left() + 12.0, r.center().y - g.size().y / 2.0), g, p.text);
-}
-
-/// Minimal 24-bit BMP writer (testing only).
-fn write_bmp(path: &str, img: &egui::ColorImage) -> std::io::Result<()> {
-    let (w, h) = (img.size[0] as u32, img.size[1] as u32);
-    let row = (w * 3 + 3) & !3;
-    let size = 54 + row * h;
-    let mut b = Vec::with_capacity(size as usize);
-    b.extend_from_slice(b"BM");
-    b.extend_from_slice(&size.to_le_bytes());
-    b.extend_from_slice(&0u32.to_le_bytes());
-    b.extend_from_slice(&54u32.to_le_bytes());
-    b.extend_from_slice(&40u32.to_le_bytes());
-    b.extend_from_slice(&(w as i32).to_le_bytes());
-    b.extend_from_slice(&(h as i32).to_le_bytes());
-    b.extend_from_slice(&1u16.to_le_bytes());
-    b.extend_from_slice(&24u16.to_le_bytes());
-    b.extend_from_slice(&[0u8; 24]);
-    for y in (0..h).rev() {
-        for x in 0..w {
-            let c = img.pixels[(y * w + x) as usize];
-            b.extend_from_slice(&[c.b(), c.g(), c.r()]);
-        }
-        b.extend(std::iter::repeat(0u8).take((row - w * 3) as usize));
-    }
-    std::fs::write(path, b)
 }
 
 impl eframe::App for App {

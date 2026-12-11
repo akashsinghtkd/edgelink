@@ -1,8 +1,10 @@
 //! Client: announces itself, waits for a host, asks the user once, then
 //! replays the host's mouse and keyboard on this machine.
 
+pub mod autostart;
 mod inject;
 mod prompt;
+mod ui;
 
 use crate::clip::{log_clip, Clip, ClipSync};
 use crate::common::{device_name, load, log, os_name, random_hex, save};
@@ -13,9 +15,10 @@ use inject::Injector;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::{TcpListener, TcpStream};
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const STATE_FILE: &str = "client.json";
 
@@ -35,9 +38,37 @@ struct Trusted {
 pub struct Options {
     /// Accept every request without a popup (testing only).
     pub auto_accept: bool,
+    /// Start with the window hidden (at sign-in); only the tray icon shows.
+    pub background: bool,
+    /// No window or tray: plain popups and logs (the old behaviour).
+    pub headless: bool,
 }
 
-struct Shared {
+/// The host this client is talking to right now.
+#[derive(Clone)]
+pub struct ConnInfo {
+    pub host_id: String,
+    pub host_name: String,
+    pub ip: String,
+    pub since: Instant,
+    pub clipboard: bool,
+}
+
+/// A host asking to pair, waiting for the user's answer in the window.
+pub struct PairRequest {
+    pub host_name: String,
+    pub ip: String,
+    pub code: String,
+    reply: mpsc::Sender<bool>,
+}
+
+impl PairRequest {
+    pub fn answer(&self, allow: bool) {
+        let _ = self.reply.send(allow);
+    }
+}
+
+pub struct Shared {
     state: Mutex<ClientState>,
     injector: Mutex<Injector>,
     /// Only one popup at a time.
@@ -49,9 +80,106 @@ struct Shared {
     /// The connection that may exchange clipboard content: (generation, writer, enabled by host).
     clip_out: Mutex<Option<(u64, Arc<Mutex<secure::SecureWriter>>, bool)>>,
     clip: OnceLock<ClipSync>,
+    /// What the window shows.
+    pub conn: Mutex<Option<ConnInfo>>,
+    pub pending: Mutex<Option<PairRequest>>,
+    pub last_clip: Mutex<Option<(String, &'static str, Instant)>>,
+    /// Set by the window: bring it to the front (pairing request) / redraw it.
+    ui_show: OnceLock<Box<dyn Fn() + Send + Sync>>,
+    ui_wake: OnceLock<Box<dyn Fn() + Send + Sync>>,
+}
+
+impl Shared {
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Paired hosts as (id, name), sorted by name.
+    pub fn trusted(&self) -> Vec<(String, String)> {
+        let st = self.state.lock().unwrap();
+        let mut v: Vec<_> = st.trusted.iter().map(|(id, t)| (id.clone(), t.name.clone())).collect();
+        v.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+        v
+    }
+
+    /// Unpair a host. If it is connected, the connection stops; it must be approved again.
+    pub fn forget(&self, host_id: &str) {
+        {
+            let mut st = self.state.lock().unwrap();
+            if let Some(t) = st.trusted.remove(host_id) {
+                log(format!("forgot \"{}\"", t.name));
+            }
+            save(STATE_FILE, &*st);
+        }
+        let connected = self.conn.lock().unwrap().as_ref().map(|c| c.host_id == host_id).unwrap_or(false);
+        if connected {
+            *self.active.lock().unwrap() += 1; // the reader loop sees a newer generation and stops
+            self.injector.lock().unwrap().release_all();
+            *self.conn.lock().unwrap() = None;
+        }
+        self.wake();
+    }
+
+    fn wake(&self) {
+        if let Some(f) = self.ui_wake.get() {
+            f();
+        }
+    }
+
+    pub fn set_ui(&self, show: impl Fn() + Send + Sync + 'static, wake: impl Fn() + Send + Sync + 'static) {
+        let _ = self.ui_show.set(Box::new(show));
+        let _ = self.ui_wake.set(Box::new(wake));
+    }
+
+    fn note_clip(&self, c: &Clip, dir: &'static str) {
+        *self.last_clip.lock().unwrap() = Some((c.describe(), dir, Instant::now()));
+        self.wake();
+    }
+
+    /// Ask the user whether to pair with this host: in the window if there is one, else a popup.
+    fn ask(&self, host_name: &str, ip: &str, code: &str) -> bool {
+        let Some(show) = self.ui_show.get() else {
+            return prompt::ask_allow(host_name, ip, &self.name, code);
+        };
+        let (tx, rx) = mpsc::channel();
+        *self.pending.lock().unwrap() =
+            Some(PairRequest { host_name: host_name.into(), ip: ip.into(), code: code.into(), reply: tx });
+        show();
+        self.wake();
+        // The host gives up after a while too; no answer means no.
+        let answer = rx.recv_timeout(Duration::from_secs(120)).unwrap_or(false);
+        *self.pending.lock().unwrap() = None;
+        self.wake();
+        answer
+    }
 }
 
 pub fn run(opts: Options) {
+    let headless = opts.headless;
+    let background = opts.background;
+    if !headless {
+        // A second copy (e.g. a double-click while it's already running) just opens the window.
+        if !ui::claim_single_instance() {
+            log("EdgeLink is already running; opened its window");
+            return;
+        }
+    }
+    let shared = start(opts);
+    if headless {
+        loop {
+            thread::park();
+        }
+    }
+    if let Err(e) = ui::run(shared, background) {
+        log(format!("window failed: {e}; carrying on without it"));
+        loop {
+            thread::park();
+        }
+    }
+}
+
+/// Starts discovery and the connection listener in the background.
+pub fn start(opts: Options) -> Arc<Shared> {
     let mut state: ClientState = load(STATE_FILE);
     if state.id.is_empty() {
         state.id = random_hex(8);
@@ -72,6 +200,11 @@ pub fn run(opts: Options) {
         name,
         clip_out: Mutex::new(None),
         clip: OnceLock::new(),
+        conn: Mutex::new(None),
+        pending: Mutex::new(None),
+        last_clip: Mutex::new(None),
+        ui_show: OnceLock::new(),
+        ui_wake: OnceLock::new(),
     });
 
     // Local copies go to the host, if it has the shared clipboard switched on.
@@ -81,6 +214,7 @@ pub fn run(opts: Options) {
         let out = shared.clip_out.lock().unwrap().clone();
         if let Some((_, w, true)) = out {
             log_clip("sending", &c);
+            shared.note_clip(&c, "to");
             if let Err(e) = w.lock().unwrap().send(&c.to_msg()) {
                 log(format!("clipboard: send failed: {e}"));
             }
@@ -120,6 +254,12 @@ pub fn run(opts: Options) {
         height: h,
     });
     log(format!("waiting for a host on TCP {CONTROL_PORT}"));
+    let accept = shared.clone();
+    thread::spawn(move || accept_loop(accept, listener));
+    shared
+}
+
+fn accept_loop(shared: Arc<Shared>, listener: TcpListener) {
     for stream in listener.incoming() {
         match stream {
             Ok(s) => {
@@ -167,7 +307,7 @@ fn handle(shared: Arc<Shared>, s: TcpStream, peer: &str) -> std::io::Result<()> 
                     true
                 } else {
                     log(format!("asking the user about \"{host_name}\" ({peer}), code {code}"));
-                    prompt::ask_allow(&host_name, peer, &shared.name, &code)
+                    shared.ask(&host_name, peer, &code)
                 }
             };
             if !allowed {
@@ -205,6 +345,14 @@ fn handle(shared: Arc<Shared>, s: TcpStream, peer: &str) -> std::io::Result<()> 
     };
     log(format!("connected to host \"{host_name}\" ({peer}), encrypted"));
     *shared.clip_out.lock().unwrap() = Some((gen, writer.clone(), false));
+    *shared.conn.lock().unwrap() = Some(ConnInfo {
+        host_id: host_id.clone(),
+        host_name: host_name.clone(),
+        ip: peer.to_string(),
+        since: Instant::now(),
+        clipboard: false,
+    });
+    shared.wake();
 
     let result = loop {
         let m = match reader.recv() {
@@ -233,6 +381,10 @@ fn handle(shared: Arc<Shared>, s: TcpStream, peer: &str) -> std::io::Result<()> 
                 if let Some(o) = shared.clip_out.lock().unwrap().as_mut().filter(|o| o.0 == gen) {
                     o.2 = enabled;
                 }
+                if let Some(c) = shared.conn.lock().unwrap().as_mut().filter(|c| c.host_id == host_id) {
+                    c.clipboard = enabled;
+                }
+                shared.wake();
                 log(format!("clipboard sharing {}", if enabled { "on" } else { "off" }));
             }
             Msg::Clip { text, png } => {
@@ -240,6 +392,7 @@ fn handle(shared: Arc<Shared>, s: TcpStream, peer: &str) -> std::io::Result<()> 
                 if on {
                     let c = Clip::from_msg(text, png);
                     log_clip("received", &c);
+                    shared.note_clip(&c, "from");
                     if let Some(cs) = shared.clip.get() {
                         cs.apply(c);
                     }
@@ -254,6 +407,10 @@ fn handle(shared: Arc<Shared>, s: TcpStream, peer: &str) -> std::io::Result<()> 
         if out.as_ref().map(|o| o.0) == Some(gen) {
             *out = None;
         }
+    }
+    if *shared.active.lock().unwrap() == gen {
+        *shared.conn.lock().unwrap() = None;
+        shared.wake();
     }
     log(format!("host \"{host_name}\" disconnected"));
     match result {

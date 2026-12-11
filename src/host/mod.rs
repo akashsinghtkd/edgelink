@@ -5,7 +5,7 @@ mod arrange;
 pub mod capture;
 pub mod layout;
 mod macos;
-mod theme;
+
 mod ui;
 
 use crate::clip::{log_clip, Clip, ClipSync};

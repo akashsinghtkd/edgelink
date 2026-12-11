@@ -2,7 +2,7 @@
 //! anywhere along their edges, like System Settings > Displays.
 
 use super::layout::{self, LRect};
-use super::theme::{palette, Palette};
+use crate::theme::{palette, Palette};
 use super::{capture, Host, Status};
 use eframe::egui::{self, Align2, Color32, CursorIcon, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Vec2};
 use std::collections::HashMap;

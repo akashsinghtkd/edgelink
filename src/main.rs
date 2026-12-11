@@ -8,6 +8,7 @@ mod discovery;
 mod keymap;
 mod protocol;
 mod secure;
+mod theme;
 
 #[cfg(target_os = "macos")]
 mod host;
@@ -22,6 +23,8 @@ const USAGE: &str = "EdgeLink - share one mouse and keyboard across computers
 usage:
   edgelink host                 share this computer's mouse and keyboard (macOS)
   edgelink client               let a host control this computer
+  edgelink client --background  start with only the tray icon showing
+  edgelink client --headless    no window or tray icon
   edgelink client --auto-accept accept hosts without asking (testing only)
   edgelink autostart on|off     start the client at sign-in (Windows)
   edgelink test-host <ip>       send a short scripted session to a client (testing)
@@ -37,7 +40,11 @@ fn main() {
     let mode = args.get(1).map(|s| s.as_str()).filter(|s| !s.starts_with("--")).unwrap_or(default_mode);
     match mode {
         "host" => run_host(),
-        "client" => client::run(client::Options { auto_accept: args.iter().any(|a| a == "--auto-accept") }),
+        "client" => client::run(client::Options {
+            auto_accept: args.iter().any(|a| a == "--auto-accept"),
+            background: args.iter().any(|a| a == "--background"),
+            headless: args.iter().any(|a| a == "--headless"),
+        }),
         "autostart" => autostart(args.get(2).map(|s| s.as_str())),
         "test-host" => match args.get(2) {
             Some(ip) => test_host(ip),
@@ -69,32 +76,22 @@ fn attach_parent_console() {
     }
 }
 
-/// Start (or stop starting) the client when the user signs in to Windows.
-#[cfg(windows)]
+/// `edgelink autostart on|off`: start EdgeLink when the user signs in (Windows).
 fn autostart(arg: Option<&str>) {
-    use std::os::windows::process::CommandExt;
-    const KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-    let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
-    let mut cmd = std::process::Command::new("reg");
-    match arg {
-        Some("on") => {
-            cmd.args(["add", KEY, "/v", "EdgeLink", "/t", "REG_SZ", "/d", &format!("\"{exe}\" client"), "/f"]);
-        }
-        Some("off") => {
-            cmd.args(["delete", KEY, "/v", "EdgeLink", "/f"]);
-        }
+    let on = match arg {
+        Some("on") => true,
+        Some("off") => false,
         _ => {
             eprintln!("usage: edgelink autostart on|off");
             return;
         }
+    };
+    if cfg!(target_os = "macos") {
+        eprintln!("On macOS, use the \"Start at login\" switch in the EdgeLink window.");
+        return;
     }
-    let ok = cmd.creation_flags(0x0800_0000).status().map(|s| s.success()).unwrap_or(false);
-    log(if ok { format!("autostart {}: {exe}", arg.unwrap_or_default()) } else { "could not change autostart".into() });
-}
-
-#[cfg(not(windows))]
-fn autostart(_arg: Option<&str>) {
-    eprintln!("On macOS, use the \"Start at login\" switch in the EdgeLink window.");
+    let ok = client::autostart::set(on);
+    log(if ok { format!("autostart {}", if on { "on" } else { "off" }) } else { "could not change autostart".into() });
 }
 
 /// Plays a short scripted session against a client, to test without real input.

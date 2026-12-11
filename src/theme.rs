@@ -1,4 +1,5 @@
 //! Visual design: colours, fonts, drawn illustrations and small widgets.
+#![allow(dead_code)] // shared by the Mac app and the Windows app; each uses part of it
 
 use eframe::egui::{
     self, epaint::Shadow, pos2, vec2, Align2, Color32, FontData, FontDefinitions, FontFamily, FontId, Painter, Pos2,
@@ -96,37 +97,63 @@ pub fn regular(size: f32) -> FontId {
     FontId::proportional(size)
 }
 
-/// Avenir Next for a clean geometric look, SF as fallback.
+/// The three weights the design uses, from the system's own fonts:
+/// Avenir Next (SF fallback) on macOS, Segoe UI on Windows.
+#[allow(unused_assignments, unused_mut)]
 fn install_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
-    let mut fallback: Vec<String> = Vec::new();
-    if let Ok(sf) = std::fs::read("/System/Library/Fonts/SFNS.ttf") {
-        fonts.font_data.insert("sf".into(), FontData::from_owned(sf));
-        fallback.push("sf".into());
-    }
     let defaults = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
-    let mut have_avenir = false;
-    if let Ok(bytes) = std::fs::read("/System/Library/Fonts/Avenir Next.ttc") {
-        let bytes: &'static [u8] = Box::leak(bytes.into_boxed_slice());
-        for (name, index) in [("avenir-bold", 2u32), ("avenir-medium", 5), ("avenir", 7)] {
-            let mut fd = FontData::from_static(bytes);
-            fd.index = index;
-            fonts.font_data.insert(name.into(), fd);
+    let mut fallback: Vec<String> = Vec::new();
+    let mut have = false;
+
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(sf) = std::fs::read("/System/Library/Fonts/SFNS.ttf") {
+            fonts.font_data.insert("sf".into(), FontData::from_owned(sf));
+            fallback.push("sf".into());
         }
-        have_avenir = true;
+        if let Ok(bytes) = std::fs::read("/System/Library/Fonts/Avenir Next.ttc") {
+            let bytes: &'static [u8] = Box::leak(bytes.into_boxed_slice());
+            for (name, index) in [("ui-bold", 2u32), ("ui-medium", 5), ("ui", 7)] {
+                let mut fd = FontData::from_static(bytes);
+                fd.index = index;
+                fonts.font_data.insert(name.into(), fd);
+            }
+            have = true;
+        }
     }
+    #[cfg(windows)]
+    {
+        let dir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into()) + r"\Fonts\";
+        let files = [("ui", "segoeui.ttf"), ("ui-medium", "seguisb.ttf"), ("ui-bold", "segoeuib.ttf")];
+        have = true;
+        for (name, file) in files {
+            match std::fs::read(format!("{dir}{file}")) {
+                Ok(b) => {
+                    fonts.font_data.insert(name.into(), FontData::from_owned(b));
+                }
+                Err(_) => have = false,
+            }
+        }
+        // Symbols and emoji that Segoe UI lacks.
+        if let Ok(b) = std::fs::read(format!("{dir}seguisym.ttf")) {
+            fonts.font_data.insert("symbols".into(), FontData::from_owned(b));
+            fallback.push("symbols".into());
+        }
+    }
+
     let family = |first: &str| -> Vec<String> {
         let mut v = Vec::new();
-        if have_avenir {
+        if have {
             v.push(first.to_string());
         }
         v.extend(fallback.iter().cloned());
         v.extend(defaults.iter().cloned());
         v
     };
-    fonts.families.insert(FontFamily::Proportional, family("avenir"));
-    fonts.families.insert(FontFamily::Name("bold".into()), family("avenir-bold"));
-    fonts.families.insert(FontFamily::Name("medium".into()), family("avenir-medium"));
+    fonts.families.insert(FontFamily::Proportional, family("ui"));
+    fonts.families.insert(FontFamily::Name("bold".into()), family("ui-bold"));
+    fonts.families.insert(FontFamily::Name("medium".into()), family("ui-medium"));
     ctx.set_fonts(fonts);
 }
 
@@ -258,7 +285,7 @@ pub fn toggle(ui: &mut Ui, on: &mut bool) -> Response {
 pub fn row(ui: &mut Ui, title: &str, desc: &str, control: impl FnOnce(&mut Ui)) {
     let p = palette(ui);
     ui.horizontal(|ui| {
-        let text_w = (ui.available_width() - 200.0).max(200.0);
+        let text_w = (ui.available_width() - 200.0).max(ui.available_width() * 0.72);
         ui.vertical(|ui| {
             ui.set_max_width(text_w);
             ui.spacing_mut().item_spacing.y = 3.0;
@@ -476,4 +503,30 @@ pub fn draw_monitor(painter: &Painter, rect: Rect, wall: Wallpaper, p: &Palette,
     let screen = Rect::from_min_max(frame.min + vec2(inset, inset), frame.max - vec2(inset, inset * 2.4));
     screen_art(painter, screen, wall);
     painter.circle_filled(pos2(frame.center().x, frame.bottom() - inset * 1.2), inset * 0.32, p.metal.gamma_multiply(0.7));
+}
+
+/// Minimal 24-bit BMP writer (testing only).
+pub fn write_bmp(path: &str, img: &egui::ColorImage) -> std::io::Result<()> {
+    let (w, h) = (img.size[0] as u32, img.size[1] as u32);
+    let row = (w * 3 + 3) & !3;
+    let size = 54 + row * h;
+    let mut b = Vec::with_capacity(size as usize);
+    b.extend_from_slice(b"BM");
+    b.extend_from_slice(&size.to_le_bytes());
+    b.extend_from_slice(&0u32.to_le_bytes());
+    b.extend_from_slice(&54u32.to_le_bytes());
+    b.extend_from_slice(&40u32.to_le_bytes());
+    b.extend_from_slice(&(w as i32).to_le_bytes());
+    b.extend_from_slice(&(h as i32).to_le_bytes());
+    b.extend_from_slice(&1u16.to_le_bytes());
+    b.extend_from_slice(&24u16.to_le_bytes());
+    b.extend_from_slice(&[0u8; 24]);
+    for y in (0..h).rev() {
+        for x in 0..w {
+            let c = img.pixels[(y * w + x) as usize];
+            b.extend_from_slice(&[c.b(), c.g(), c.r()]);
+        }
+        b.extend(std::iter::repeat(0u8).take((row - w * 3) as usize));
+    }
+    std::fs::write(path, b)
 }

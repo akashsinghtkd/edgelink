@@ -65,5 +65,18 @@ pub fn log(msg: impl AsRef<str>) {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() % 86400)
         .unwrap_or(0);
-    println!("[{:02}:{:02}:{:02}] {}", t / 3600, (t / 60) % 60, t % 60, msg.as_ref());
+    let line = format!("[{:02}:{:02}:{:02}] {}", t / 3600, (t / 60) % 60, t % 60, msg.as_ref());
+    println!("{line}");
+    // Windows GUI apps have no console, so keep a small log file for troubleshooting.
+    #[cfg(windows)]
+    {
+        use std::io::Write;
+        let path = config_dir().join("edgelink.log");
+        if fs::metadata(&path).map(|m| m.len() > 1 << 20).unwrap_or(false) {
+            let _ = fs::rename(&path, path.with_extension("old.log"));
+        }
+        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&path) {
+            let _ = writeln!(f, "{line}");
+        }
+    }
 }
