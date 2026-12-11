@@ -5,9 +5,9 @@
 // The buttons then always download the newest release.
 const CONFIG = {
   repo: "akashsinghtkd/edgelink",
-  version: "0.5",
+  version: "0.6",
   macFile: "EdgeLink-mac.zip",
-  winFile: "EdgeLink-windows.exe",
+  winFile: "EdgeLink-Setup.exe",
 };
 
 const releases = CONFIG.repo ? `https://github.com/${CONFIG.repo}/releases` : null;
