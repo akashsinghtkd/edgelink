@@ -34,7 +34,7 @@ This makes `dist/EdgeLink.msix`. It's unsigned on purpose, because the Store sig
 In the product, click **Start your submission**:
 - **Pricing and availability:** Free; markets: all (or choose).
 - **Properties:** category **Productivity** (or Utilities & tools); privacy policy URL
-  `https://akashsinghtkd.github.io/edgelink/privacy.html`; website and support contact from `STORE_LISTING.md`.
+  `https://edgelink.softora.store/privacy.html`; website and support contact from `STORE_LISTING.md`.
 - **Age ratings:** fill in the questionnaire (no violence, no user-generated content, no purchases) → usually “3+”.
 - **Packages:** upload `dist/EdgeLink.msix`. Device family: Desktop.
 - **Store listings › English:** paste the description, features, “What's new” and search terms from `STORE_LISTING.md`.

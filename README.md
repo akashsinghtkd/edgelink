@@ -2,7 +2,7 @@
 
 One mouse and keyboard for your Mac and Windows PC. Move the pointer off the edge of your Mac's screen and keep working on your PC; copy on one, paste on the other.
 
-**Website & downloads:** https://akashsinghtkd.github.io/edgelink/
+**Website & downloads:** https://edgelink.softora.store/
 
 ## Features
 - Seamless edge crossing with a drag-to-arrange screen layout

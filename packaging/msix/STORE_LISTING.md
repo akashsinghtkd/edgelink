@@ -21,7 +21,7 @@ Move your pointer off the edge of your Mac's screen and it carries on onto your 
 • Reconnects by itself — restart either computer and they pick up where they left off.
 • No account, no cloud, no tracking — everything stays on your own network.
 
-EdgeLink for Windows works together with the free EdgeLink app for macOS, available at https://akashsinghtkd.github.io/edgelink/
+EdgeLink for Windows works together with the free EdgeLink app for macOS, available at https://edgelink.softora.store/
 
 ## What's new in this version
 Send files and folders between your Mac and PC. Use your PC's mouse and keyboard to control your Mac.
@@ -50,10 +50,10 @@ multiple computers
 Productivity (subcategory: none) — or Utilities & tools
 
 ## Privacy policy URL
-https://akashsinghtkd.github.io/edgelink/privacy.html
+https://edgelink.softora.store/privacy.html
 
 ## Website
-https://akashsinghtkd.github.io/edgelink/
+https://edgelink.softora.store/
 
 ## Support contact
 https://github.com/akashsinghtkd/edgelink/issues
@@ -74,7 +74,7 @@ EdgeLink is a desktop app that shares one mouse and keyboard between this PC and
 2. When the user turns on "Use this PC's mouse and keyboard", it watches the mouse and keyboard with low‑level hooks so the pointer can move onto the Mac when it reaches the screen edge the user arranged. Input is only forwarded while the pointer is on the Mac, only to a computer the user approved with a matching six‑digit code, and it is encrypted end to end. Nothing is recorded or stored.
 3. It reads and writes the clipboard (shared clipboard, which the user can switch off) and listens on the local network (TCP 47801, UDP 47800) for the user's own Mac.
 
-No data is sent to any server. Privacy policy: https://akashsinghtkd.github.io/edgelink/privacy.html
+No data is sent to any server. Privacy policy: https://edgelink.softora.store/privacy.html
 
 ## Notes for certification (testers)
-To test, install EdgeLink on a Mac from https://akashsinghtkd.github.io/edgelink/ and on this PC, on the same network. On the Mac click "+ Add device", choose this PC, and approve the matching code on the PC. Without a Mac, the app opens, shows "Ready to pair", and runs in the system tray.
+To test, install EdgeLink on a Mac from https://edgelink.softora.store/ and on this PC, on the same network. On the Mac click "+ Add device", choose this PC, and approve the matching code on the PC. Without a Mac, the app opens, shows "Ready to pair", and runs in the system tray.
