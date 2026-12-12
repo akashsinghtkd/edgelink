@@ -31,6 +31,60 @@ mod win {
         blocked_logged: bool,
     }
 
+    /// "medium, not sandboxed" etc. for a process, to diagnose Windows blocking our input.
+    /// Windows only lets us click into windows at the same trust level or lower.
+    fn trust_of(pid: u32) -> String {
+        use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+        use windows_sys::Win32::Security::{
+            GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TokenIntegrityLevel, TokenIsAppContainer,
+            TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
+        };
+        use windows_sys::Win32::System::Threading::{OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION};
+        unsafe {
+            let proc_: HANDLE = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if proc_.is_null() {
+                return "unknown (can't open it)".into();
+            }
+            let mut token: HANDLE = std::ptr::null_mut();
+            if OpenProcessToken(proc_, TOKEN_QUERY, &mut token) == 0 {
+                CloseHandle(proc_);
+                return "unknown (can't read it)".into();
+            }
+            let mut buf = [0u8; 256];
+            let mut len = 0u32;
+            let level = if GetTokenInformation(token, TokenIntegrityLevel, buf.as_mut_ptr().cast(), buf.len() as u32, &mut len) != 0 {
+                let label = &*(buf.as_ptr() as *const TOKEN_MANDATORY_LABEL);
+                let n = *GetSidSubAuthorityCount(label.Label.Sid);
+                let rid = *GetSidSubAuthority(label.Label.Sid, (n as u32).saturating_sub(1));
+                match rid {
+                    0..=0x0fff => "untrusted".to_string(),
+                    0x1000..=0x1fff => "low".to_string(),
+                    0x2000 => "medium".to_string(),
+                    0x2001..=0x2fff => "medium-plus".to_string(),
+                    0x3000..=0x3fff => "high (administrator)".to_string(),
+                    _ => "system".to_string(),
+                }
+            } else {
+                "unknown".to_string()
+            };
+            let mut ac = 0u32;
+            let sandboxed = GetTokenInformation(token, TokenIsAppContainer, (&mut ac as *mut u32).cast(), 4, &mut len) != 0 && ac != 0;
+            CloseHandle(token);
+            CloseHandle(proc_);
+            format!("{level}{}", if sandboxed { ", sandboxed (AppContainer)" } else { ", not sandboxed" })
+        }
+    }
+
+    fn foreground_info() -> String {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut pid) };
+        if pid == std::process::id() {
+            return "EdgeLink itself".into();
+        }
+        format!("another app, trust {}", trust_of(pid))
+    }
+
     fn cursor_flags() -> u32 {
         let mut ci: CURSORINFO = unsafe { std::mem::zeroed() };
         ci.cbSize = size_of::<CURSORINFO>() as u32;
@@ -59,6 +113,12 @@ mod win {
             unsafe {
                 SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
             }
+            crate::common::log(format!(
+                "EdgeLink {} on Windows: {}, trust {}",
+                env!("CARGO_PKG_VERSION"),
+                if super::super::autostart::packaged() { "Microsoft Store package" } else { "installer version" },
+                trust_of(std::process::id())
+            ));
             Injector {
                 held_keys: HashSet::new(),
                 held_buttons: HashSet::new(),
@@ -99,7 +159,11 @@ mod win {
         /// Windows drops our input while an app running as administrator is in front.
         fn note_sent(&mut self, sent: u32) {
             if sent == 0 && !self.blocked_logged {
-                crate::common::log("Windows blocked the Mac's input (an app running as administrator is probably in front)");
+                let err = unsafe { windows_sys::Win32::Foundation::GetLastError() };
+                crate::common::log(format!(
+                    "Windows blocked the Mac's input (error {err}); window in front: {}",
+                    foreground_info()
+                ));
             }
             self.blocked_logged = sent == 0;
         }
