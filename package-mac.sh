@@ -9,11 +9,13 @@ export PATH=/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 BUILD=$(date +%Y%m%d%H%M)
 cargo build --release
+cargo build --release --target x86_64-apple-darwin   # Intel Macs
 cargo build --release --target x86_64-pc-windows-gnu
 
 A=dist/EdgeLink.app
 rm -rf "$A"; mkdir -p "$A/Contents/MacOS"
-cp target/release/edgelink "$A/Contents/MacOS/edgelink"
+# One app for Apple silicon and Intel Macs.
+lipo -create target/release/edgelink target/x86_64-apple-darwin/release/edgelink -output "$A/Contents/MacOS/edgelink"
 cp target/x86_64-pc-windows-gnu/release/edgelink.exe dist/
 cat > "$A/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
