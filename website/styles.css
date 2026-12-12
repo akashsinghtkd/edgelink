@@ -275,3 +275,17 @@ kbd { font-family: var(--body); font-size: 13px; background: var(--bg); border: 
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .reveal { opacity: 1; transform: none; }
 }
+
+/* ------------------------------------------------------------ cookie banner */
+.cookie-banner { position: fixed; z-index: 1000; left: 50%; bottom: 20px; transform: translateX(-50%); width: min(640px, calc(100% - 32px)); display: flex; align-items: center; gap: 18px; padding: 16px 18px; background: var(--card); color: var(--ink-2); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 20px 50px -18px rgba(15, 18, 34, .35), var(--shadow); font-size: 14.5px; line-height: 1.5; animation: cookie-in .35s ease both; }
+.cookie-banner p { margin: 0; flex: 1; }
+.cookie-banner b { display: block; color: var(--ink); margin-bottom: 2px; }
+.cookie-banner a { color: var(--blue); }
+.cookie-actions { display: flex; gap: 10px; flex: none; }
+.cookie-actions .btn { padding: 10px 18px; font-size: 14.5px; }
+@keyframes cookie-in { from { opacity: 0; transform: translate(-50%, 12px); } }
+@media (max-width: 600px) {
+  .cookie-banner { flex-direction: column; align-items: stretch; bottom: 12px; }
+  .cookie-actions .btn { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .cookie-banner { animation: none; } }

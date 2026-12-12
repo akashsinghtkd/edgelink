@@ -1,20 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <!-- Google Tag Manager -->
-  <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-  new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-  j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-  'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-  })(window,document,'script','dataLayer','GTM-5Q5KT27B');</script>
-  <!-- End Google Tag Manager -->
+  <!-- Google Tag Manager loads only after cookie consent (consent.js) -->
+  <script src="consent.js?v=12"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Privacy policy · EdgeLink</title>
   <meta name="description" content="EdgeLink does not collect, store or send any personal data. Everything stays on your own network.">
   <meta name="theme-color" content="#0b1020">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=12">
   <style>
     .policy { max-width: 760px; margin: 0 auto; padding: 130px clamp(18px, 4vw, 40px) 40px; }
     .policy h1 { font-size: clamp(34px, 5vw, 48px); margin-bottom: 6px; }
@@ -26,10 +21,6 @@
   </style>
 </head>
 <body>
-  <!-- Google Tag Manager (noscript) -->
-  <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5Q5KT27B"
-  height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
-  <!-- End Google Tag Manager (noscript) -->
   <header class="nav solid" id="nav">
     <a class="brand" href="./" aria-label="EdgeLink home">
       <img src="assets/logo.svg" alt="" width="30" height="30">
@@ -61,8 +52,8 @@
     <h2>No internet connection needed</h2>
     <p>EdgeLink does not contact the internet. Updates come from the Microsoft Store or from this website; EdgeLink itself never phones home.</p>
 
-    <h2>This website</h2>
-    <p>This website uses Google Tag Manager and Google Analytics to count visits and downloads (for example, which pages are viewed and whether the Mac or Windows app was downloaded). Google may set cookies and process your IP address and browser details for this, as described in <a href="https://policies.google.com/privacy">Google's privacy policy</a>. We use this only to understand how many people visit and download EdgeLink, never for advertising. You can block it with your browser's privacy settings or an ad blocker, or opt out with the <a href="https://tools.google.com/dlpage/gaoptout">Google Analytics opt-out add-on</a>. None of this involves the EdgeLink app itself.</p>
+    <h2 id="this-website">This website</h2>
+    <p>If you click <b>Accept</b> on the cookie banner, this website uses Google Tag Manager and Google Analytics to count visits and downloads (for example, which pages are viewed and whether the Mac or Windows app was downloaded). Nothing from Google loads until you accept. Google then sets cookies and process your IP address and browser details for this, as described in <a href="https://policies.google.com/privacy">Google's privacy policy</a>. We use this only to understand how many people visit and download EdgeLink, never for advertising. You can change your choice at any time with <a href="#" data-cookie-settings>Cookie settings</a> (declining removes the analytics cookies), or block it with your browser's privacy settings or an ad blocker, or opt out with the <a href="https://tools.google.com/dlpage/gaoptout">Google Analytics opt-out add-on</a>. None of this involves the EdgeLink app itself.</p>
     <p>The website is hosted on Vercel (and mirrored on GitHub Pages); like any web host, they may keep standard server logs (such as IP addresses), as described in <a href="https://vercel.com/legal/privacy-policy">Vercel's privacy policy</a> and <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>. App downloads come from GitHub.</p>
 
     <h2>Children</h2>
@@ -74,7 +65,7 @@
 
   <footer class="footer">
     <div class="brand small"><img src="assets/logo.svg" alt="" width="22" height="22"><span>EdgeLink</span></div>
-    <p class="muted"><a href="./">Home</a> · Privacy policy</p>
+    <p class="muted"><a href="./">Home</a> · Privacy policy · <a href="#" data-cookie-settings>Cookie settings</a></p>
   </footer>
 </body>
 </html>
