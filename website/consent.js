@@ -1,11 +1,27 @@
-// Cookie consent: Google Tag Manager (and the Google Analytics it runs) only loads
-// after the visitor clicks Accept. Declining, or not answering, loads nothing from Google.
+// Cookie consent, using Google Consent Mode v2 in its "basic" form:
+// - Every page tells Google's tags that consent is denied by default.
+// - Google Tag Manager (and the Google Analytics it runs) only loads after the visitor
+//   clicks Accept, and the consent state is updated to granted first.
+// - Declining, or not answering, loads nothing from Google.
 // The choice is remembered in this browser; "Cookie settings" links reopen the banner.
 (function () {
   var KEY = "edgelink-analytics"; // "granted" or "denied"
   var GTM_ID = "GTM-5Q5KT27B";
   var loaded = false;
   window.dataLayer = window.dataLayer || [];
+  function gtag() { window.dataLayer.push(arguments); }
+
+  // Consent Mode defaults: everything denied until the visitor accepts.
+  gtag("consent", "default", {
+    ad_storage: "denied",
+    ad_user_data: "denied",
+    ad_personalization: "denied",
+    analytics_storage: "denied"
+  });
+  // We only ask about analytics, so advertising stays denied even after Accept.
+  function grantAnalytics() {
+    gtag("consent", "update", { analytics_storage: "granted" });
+  }
 
   function choice() {
     try { return localStorage.getItem(KEY); } catch (e) { return null; }
@@ -65,6 +81,7 @@
         remember(value);
         hide();
         if (value === "granted") {
+          grantAnalytics();
           loadTagManager();
         } else if (loaded || before === "granted") {
           // Already running on this page: remove its cookies and reload without it.
@@ -77,7 +94,10 @@
     banner.hidden = false;
   }
 
-  if (choice() === "granted") loadTagManager();
+  if (choice() === "granted") {
+    grantAnalytics();
+    loadTagManager();
+  }
 
   function ready() {
     if (!choice()) show();
