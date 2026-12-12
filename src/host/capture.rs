@@ -214,11 +214,16 @@ impl Capture {
             return None;
         }
         let arrangement = self.host.arrangement();
+        // A device whose own mouse is in charge isn't entered from the Mac.
+        let controller = self.host.controller();
         for (qx, qy) in probes {
             if displays.iter().any(|d| d.contains(qx, qy)) {
                 continue; // another Mac display is there; macOS handles it
             }
             for (id, rect) in &arrangement {
+                if controller.as_deref() == Some(id.as_str()) {
+                    continue;
+                }
                 if let Some((_, px)) = connected.iter().find(|(cid, _)| cid == id) {
                     if rect.contains(qx, qy) {
                         return Some((id.clone(), *rect, *px, (qx, qy)));

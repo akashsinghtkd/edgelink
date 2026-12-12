@@ -319,6 +319,8 @@ pub enum Icon {
     Lock,
     Plus,
     Back,
+    /// A tray with an arrow: send files.
+    Files,
 }
 
 /// Simple line icons, drawn so they always match the text colour.
@@ -377,6 +379,19 @@ pub fn draw_icon(painter: &Painter, icon: Icon, c: Pos2, size: f32, color: Color
         Icon::Plus => {
             painter.line_segment([pos2(c.x - 0.8 * s, c.y), pos2(c.x + 0.8 * s, c.y)], st);
             painter.line_segment([pos2(c.x, c.y - 0.8 * s), pos2(c.x, c.y + 0.8 * s)], st);
+        }
+        Icon::Files => {
+            // Arrow up out of an open tray.
+            painter.line_segment([pos2(c.x, c.y - 0.95 * s), pos2(c.x, c.y + 0.25 * s)], st);
+            painter.line_segment([pos2(c.x, c.y - 0.95 * s), pos2(c.x - 0.45 * s, c.y - 0.5 * s)], st);
+            painter.line_segment([pos2(c.x, c.y - 0.95 * s), pos2(c.x + 0.45 * s, c.y - 0.5 * s)], st);
+            let tray = vec![
+                pos2(c.x - 0.95 * s, c.y + 0.05 * s),
+                pos2(c.x - 0.95 * s, c.y + 0.9 * s),
+                pos2(c.x + 0.95 * s, c.y + 0.9 * s),
+                pos2(c.x + 0.95 * s, c.y + 0.05 * s),
+            ];
+            painter.add(Shape::line(tray, st));
         }
         Icon::Back => {
             painter.line_segment([pos2(c.x - 0.85 * s, c.y), pos2(c.x + 0.85 * s, c.y)], st);

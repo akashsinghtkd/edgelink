@@ -5,19 +5,21 @@ mod arrange;
 pub mod capture;
 pub mod layout;
 mod macos;
+mod remote;
 
 mod ui;
 
 use crate::clip::{log_clip, Clip, ClipSync};
 use crate::common::{device_name, load, log, random_hex, save};
 use crate::discovery::spawn_listener;
+use crate::files::{self, Incoming, Outcome, Transfers};
 use crate::protocol::*;
 use crate::secure;
 use layout::LRect;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -78,6 +80,9 @@ pub struct HostState {
     /// Shared clipboard is on unless switched off.
     #[serde(default)]
     pub clipboard_off: bool,
+    /// A device whose mouse and keyboard are in charge instead of this Mac's.
+    #[serde(default)]
+    pub controller: Option<String>,
 }
 
 #[derive(Clone)]
@@ -109,6 +114,14 @@ pub struct Conn {
     pub generation: u64,
     /// The device supports the shared clipboard.
     pub clip: bool,
+    /// The device can send and receive files.
+    pub files: bool,
+    /// The device's mouse and keyboard can drive this Mac.
+    pub control: bool,
+    /// File data: written only when no input is waiting, so the pointer never lags.
+    pub bulk: Sender<Msg>,
+    /// Messages queued on `bulk` and not yet written.
+    pub bulk_n: Arc<AtomicUsize>,
 }
 
 /// Last thing shared through the clipboard, for the UI.
@@ -136,6 +149,8 @@ pub struct Host {
     pub controlling: Mutex<Option<String>>,
     clip: OnceLock<ClipSync>,
     pub clip_last: Mutex<Option<ClipEvent>>,
+    /// Files sent and received, for the window.
+    pub transfers: Arc<Transfers>,
 }
 
 impl Host {
@@ -216,12 +231,96 @@ impl Host {
         }
     }
 
+    /// Send files and folders to a connected device. False if it can't take them.
+    pub fn send_files(&self, id: &str, paths: Vec<std::path::PathBuf>) -> bool {
+        let (tx, bulk, n) = match self.conns.lock().unwrap().get(id) {
+            Some(c) if c.files => (c.tx.clone(), c.bulk.clone(), c.bulk_n.clone()),
+            _ => return false,
+        };
+        let link = files::Link {
+            send: Box::new(move |m| {
+                // Keep only a few chunks queued, so Cancel is quick and memory stays small.
+                let waited = Instant::now();
+                while n.load(Ordering::Relaxed) > 4 {
+                    if waited.elapsed() > Duration::from_secs(20) {
+                        return false; // the writer is gone or stuck
+                    }
+                    thread::sleep(Duration::from_millis(2));
+                }
+                if n.fetch_add(1, Ordering::Relaxed) == 0 {
+                    let _ = tx.send(Msg::Ping); // wake the writer
+                }
+                if bulk.send(m).is_err() {
+                    n.fetch_sub(1, Ordering::Relaxed);
+                    return false;
+                }
+                true
+            }),
+            backlog: None,
+        };
+        files::spawn_send(paths, false, self.device_name(id), self.transfers.clone(), link);
+        true
+    }
+
+    /// The device whose mouse and keyboard are in charge, if not this Mac's.
+    pub fn controller(&self) -> Option<String> {
+        self.state.lock().unwrap().controller.clone()
+    }
+
+    /// Choose whose mouse and keyboard are used: a device id, or None for this Mac.
+    pub fn set_controller(&self, id: Option<String>) {
+        let old = {
+            let mut st = self.state.lock().unwrap();
+            if st.controller == id {
+                return;
+            }
+            let old = std::mem::replace(&mut st.controller, id.clone());
+            save(STATE_FILE, &*st);
+            old
+        };
+        if let Some(o) = &old {
+            remote::release(o);
+            self.send_role(o);
+        }
+        if let Some(n) = &id {
+            // The Mac's own pointer may be on that device right now: bring it home.
+            if self.controlling.lock().unwrap().is_some() {
+                capture::release();
+            }
+            self.send_role(n);
+        }
+        log(match &id {
+            Some(n) => format!("mouse and keyboard: {} is in charge", self.device_name(n)),
+            None => "mouse and keyboard: this Mac is in charge".into(),
+        });
+    }
+
+    /// The device's screen in the arrangement and its size in pixels.
+    fn device_geometry(&self, id: &str) -> Option<(LRect, (f64, f64))> {
+        let px = self.conns.lock().unwrap().get(id).map(|c| (c.width as f64, c.height as f64))?;
+        let rect = self.arrangement().into_iter().find(|(d, _)| d == id)?.1;
+        Some((rect, px))
+    }
+
+    /// Tell a device whether it is in charge, and where its screen meets the Mac's.
+    fn send_role(&self, id: &str) {
+        let controller = self.controller().as_deref() == Some(id);
+        let edges = if controller { self.device_geometry(id).map(|(r, px)| remote::edges(&r, px)).unwrap_or_default() } else { vec![] };
+        if let Some(c) = self.conns.lock().unwrap().get(id).filter(|c| c.control) {
+            let _ = c.tx.send(Msg::Role { controller, edges });
+        }
+    }
+
     pub fn set_position(&self, id: &str, x: f64, y: f64) {
         let mut st = self.state.lock().unwrap();
         if let Some(d) = st.devices.get_mut(id) {
             d.pos = Some((x, y));
         }
         save(STATE_FILE, &*st);
+        drop(st);
+        if self.controller().as_deref() == Some(id) {
+            self.send_role(id); // the shared edge moved
+        }
     }
 
     pub fn disconnect(&self, id: &str) {
@@ -298,10 +397,10 @@ impl Host {
             self.status.lock().unwrap().insert(id.to_string(), Status::Requesting(Some(code.clone())));
             log(format!("asking \"{}\" for approval, code {code}", d.name));
         }
-        writer.send(&Msg::Hello { host_id, host_name: self.name.clone(), proof }).map_err(|e| e.to_string())?;
+        writer.send(&Msg::Hello { host_id, host_name: self.name.clone(), proof, features: features() }).map_err(|e| e.to_string())?;
 
-        let (width, height, clip) = match reader.recv().map_err(|e| format!("no answer: {e}"))? {
-            Msg::Welcome { name, os, width, height, scale, new_secret, proof, clipboard, .. } => {
+        let (width, height, clip, can_files, can_control) = match reader.recv().map_err(|e| format!("no answer: {e}"))? {
+            Msg::Welcome { name, os, width, height, scale, new_secret, proof, clipboard, features, .. } => {
                 let secret = match (new_secret, proof, &saved_secret) {
                     // Already trusted: the device must prove it is the same one.
                     (None, Some(p), Some(sec)) if secure::verify(sec, "client", &transcript, &p) => sec.clone(),
@@ -324,7 +423,8 @@ impl Host {
                 let scale = if scale > 0.1 { scale } else { 1.0 };
                 st.devices.insert(id.to_string(), SavedDevice { name, os, secret, side, pos, px: (width, height), scale });
                 save(STATE_FILE, &*st);
-                (width, height, clipboard)
+                let has = |f: &str| features.iter().any(|x| x == f);
+                (width, height, clipboard, has(FEATURE_FILES), has(FEATURE_CONTROL))
             }
             Msg::Rejected { reason } => {
                 self.status.lock().unwrap().insert(id.to_string(), Status::Declined);
@@ -335,26 +435,60 @@ impl Host {
 
         reader.set_timeout(Some(Duration::from_secs(10)));
         let (tx, rx) = mpsc::channel::<Msg>();
+        let (bulk, bulk_rx) = mpsc::channel::<Msg>();
+        let bulk_n = Arc::new(AtomicUsize::new(0));
         let generation = self.next_generation.fetch_add(1, Ordering::Relaxed);
         self.conns.lock().unwrap().insert(
             id.to_string(),
-            Conn { tx: tx.clone(), width, height, generation, clip },
+            Conn { tx: tx.clone(), width, height, generation, clip, files: can_files, control: can_control, bulk, bulk_n: bulk_n.clone() },
         );
+        let reply = tx.clone();
         if clip {
             let _ = tx.send(Msg::ClipConfig { enabled: self.clipboard_on() });
         }
         drop(tx);
+        self.send_role(id);
         self.status.lock().unwrap().insert(id.to_string(), Status::Connected);
         log(format!("connected to \"{}\" ({width}x{height}), encrypted", d.name));
+        if let Some(path) = std::env::var_os("EDGELINK_TEST_SEND") {
+            // Testing: send a file as soon as the device connects.
+            let (host, id) = (self.clone(), id.to_string());
+            thread::spawn(move || {
+                thread::sleep(Duration::from_secs(1));
+                host.send_files(&id, vec![path.into()]);
+            });
+        }
 
-        // Writer: forwards input; sends a ping when idle so dead links are noticed.
+        // Writer: input first, file data when no input is waiting; a ping when idle
+        // so dead links are noticed.
         let writer_thread = thread::spawn(move || {
+            let mut quiet_since = Instant::now();
             loop {
-                let m = match rx.recv_timeout(Duration::from_secs(2)) {
+                let m = match rx.try_recv() {
                     Ok(m) => m,
-                    Err(RecvTimeoutError::Timeout) => Msg::Ping,
-                    Err(RecvTimeoutError::Disconnected) => break,
+                    Err(mpsc::TryRecvError::Disconnected) => break,
+                    Err(mpsc::TryRecvError::Empty) => match bulk_rx.try_recv() {
+                        Ok(m) => {
+                            bulk_n.fetch_sub(1, Ordering::Relaxed);
+                            m
+                        }
+                        Err(_) => {
+                            // Nothing queued. Senders of file data wake us with a Ping.
+                            let wait = Duration::from_secs(2).saturating_sub(quiet_since.elapsed());
+                            match rx.recv_timeout(wait.max(Duration::from_millis(1))) {
+                                Ok(m) => m,
+                                Err(RecvTimeoutError::Timeout) => Msg::Ping,
+                                Err(RecvTimeoutError::Disconnected) => break,
+                            }
+                        }
+                    },
                 };
+                if matches!(m, Msg::Ping) {
+                    if quiet_since.elapsed() < Duration::from_millis(500) {
+                        continue; // a wake-up, and the link was busy anyway
+                    }
+                }
+                quiet_since = Instant::now();
                 if writer.send(&m).is_err() {
                     break;
                 }
@@ -364,7 +498,53 @@ impl Host {
 
         // Reader: pongs and clipboard copies come back; an error means the link is gone.
         reader.set_timeout(Some(Duration::from_secs(15)));
+        let mut incoming = Incoming::new(&d.name, self.transfers.clone());
         while let Ok(m) = reader.recv() {
+            match incoming.handle(&m) {
+                Outcome::NotMine => {}
+                Outcome::Handled | Outcome::ClipReady(_) => continue,
+                Outcome::Refuse(batch, reason) => {
+                    let _ = reply.send(Msg::FilesCancel { batch, reason });
+                    continue;
+                }
+            }
+            // The device's own mouse and keyboard, when it is in charge.
+            let in_charge = || self.controller().as_deref() == Some(id);
+            match m {
+                Msg::SetRole { controller } => {
+                    if controller {
+                        self.set_controller(Some(id.to_string()));
+                    } else if in_charge() {
+                        self.set_controller(None);
+                    }
+                    continue;
+                }
+                Msg::Cross { side, x, y } if in_charge() => {
+                    if let Some((rect, px)) = self.device_geometry(id) {
+                        remote::cross(id, rect, px, side, x, y);
+                    }
+                    continue;
+                }
+                Msg::RMove { dx, dy } => {
+                    if let Some(back) = remote::rmove(id, dx, dy) {
+                        let _ = reply.send(back);
+                    }
+                    continue;
+                }
+                Msg::Button { button, down } => {
+                    remote::button(id, button, down);
+                    continue;
+                }
+                Msg::Scroll { dx, dy } => {
+                    remote::scroll(id, dx, dy);
+                    continue;
+                }
+                Msg::Key { hid, down } => {
+                    remote::key(id, hid, down);
+                    continue;
+                }
+                _ => {}
+            }
             if let Msg::Clip { text, png } = m {
                 if clip && self.clipboard_on() {
                     let c = Clip::from_msg(text, png);
@@ -379,6 +559,9 @@ impl Host {
             }
         }
         let _ = s.shutdown(std::net::Shutdown::Both);
+        drop(reply);
+        drop(incoming);
+        remote::release(id);
 
         {
             let mut conns = self.conns.lock().unwrap();
@@ -485,6 +668,7 @@ pub fn run() {
         controlling: Mutex::new(None),
         clip: OnceLock::new(),
         clip_last: Mutex::new(None),
+        transfers: Arc::new(Transfers::default()),
     });
     let weak = Arc::downgrade(&host);
     let _ = host.clip.set(ClipSync::start(move |c| {

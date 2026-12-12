@@ -7,6 +7,7 @@
 use crate::theme::{self, bold, medium, palette, regular, Icon};
 use super::{arrange, capture, macos, Host, Status, ONLINE_FOR};
 use crate::common::log;
+use crate::files_ui;
 use eframe::egui::{self, pos2, vec2, Align, Align2, Color32, Layout, Rect, RichText, Sense};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -34,6 +35,7 @@ enum Tab {
     Arrangement,
     Clipboard,
     Keys,
+    Files,
     Device,
 }
 
@@ -97,6 +99,7 @@ fn initial_page(host: &Host) -> Page {
     let tab = |t: &str| match t {
         "clipboard" => Tab::Clipboard,
         "keys" => Tab::Keys,
+        "files" => Tab::Files,
         "device" | "settings" => Tab::Device,
         _ => Tab::Arrangement,
     };
@@ -447,6 +450,7 @@ impl App {
                 (Tab::Arrangement, Icon::Arrange, "Arrangement"),
                 (Tab::Clipboard, Icon::Clipboard, "Clipboard"),
                 (Tab::Keys, Icon::Keyboard, "Keys & shortcuts"),
+                (Tab::Files, Icon::Files, "Files"),
                 (Tab::Device, Icon::Settings, "Settings"),
             ]
         } else {
@@ -454,6 +458,7 @@ impl App {
                 (Tab::Arrangement, Icon::Arrange, "Arrangement"),
                 (Tab::Clipboard, Icon::Clipboard, "Clipboard"),
                 (Tab::Keys, Icon::Keyboard, "Keys & shortcuts"),
+                (Tab::Files, Icon::Files, "Send files"),
                 (Tab::Device, Icon::Info, "Device"),
             ]
         };
@@ -490,7 +495,8 @@ impl App {
                 Tab::Arrangement => self.tab_arrangement(ui, rows),
                 Tab::Clipboard => self.tab_clipboard(ui, row),
                 Tab::Keys => self.tab_keys(ui, row),
-                Tab::Device if is_mac => self.tab_mac_settings(ui),
+                Tab::Files => self.tab_files(ui, row, rows),
+                Tab::Device if is_mac => self.tab_mac_settings(ui, rows),
                 Tab::Device => self.tab_device(ui, row.unwrap()),
             }
         });
@@ -558,7 +564,7 @@ impl App {
             for line in [
                 "Passwords copied from password managers are never shared.",
                 "Text up to 4 MB and images up to 24 MB are shared.",
-                "Copying files is coming in a later update.",
+                "To move files, drop them on this window or use the Files tab.",
             ] {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(10.0, 18.0), Sense::hover());
@@ -567,6 +573,87 @@ impl App {
                 });
             }
         });
+    }
+
+    /// Devices that can take files right now, as (id, name).
+    fn file_targets(&self, rows: &[Row]) -> Vec<(String, String)> {
+        let conns = self.host.conns.lock().unwrap();
+        rows.iter().filter(|r| conns.get(&r.id).map(|c| c.files).unwrap_or(false)).map(|r| (r.id.clone(), r.name.clone())).collect()
+    }
+
+    /// Where files dropped on the window go: the device whose page is open,
+    /// else the only connected one.
+    fn drop_target(&self, rows: &[Row]) -> Option<(String, String)> {
+        let targets = self.file_targets(rows);
+        if let Page::Computer(id, _) = &self.page {
+            if let Some(t) = targets.iter().find(|t| &t.0 == id) {
+                return Some(t.clone());
+            }
+            if id != MAC_ID {
+                return None;
+            }
+        }
+        (targets.len() == 1).then(|| targets[0].clone())
+    }
+
+    fn send_files(&mut self, id: &str, paths: Vec<std::path::PathBuf>) {
+        if paths.is_empty() {
+            return;
+        }
+        if self.host.send_files(id, paths) {
+            self.page = Page::Computer(id.to_string(), Tab::Files);
+        }
+    }
+
+    fn tab_files(&mut self, ui: &mut egui::Ui, row: Option<&Row>, rows: &[Row]) {
+        let p = palette(ui);
+        let hover = files_ui::hovering(ui.ctx());
+        match row {
+            Some(r) => {
+                Self::section_title(ui, "Send files", &format!("Files and folders you send arrive in the Downloads folder on {}. They travel encrypted, straight over your network.", r.name));
+                let can = self.host.conns.lock().unwrap().get(&r.id).map(|c| c.files);
+                let why = match can {
+                    Some(false) => format!("Update EdgeLink on {} to send files.", r.name),
+                    None => format!("Connect to {} to send files.", r.name),
+                    Some(true) => String::new(),
+                };
+                let target = (can == Some(true)).then_some(r.name.as_str());
+                if files_ui::drop_zone(ui, target, &why, hover, 170.0) {
+                    let picked = files_ui::pick_files(&format!("Send to {}", r.name));
+                    self.send_files(&r.id, picked);
+                }
+            }
+            None => {
+                Self::section_title(ui, "Files", "Drop files on this window to send them to a connected computer. Files sent to this Mac arrive in Downloads.");
+                let targets = self.file_targets(rows);
+                match targets.as_slice() {
+                    [] => {
+                        files_ui::drop_zone(ui, None, "Connect a computer to send it files.", hover, 150.0);
+                    }
+                    [(id, name)] => {
+                        let (id, name) = (id.clone(), name.clone());
+                        if files_ui::drop_zone(ui, Some(&name), "", hover, 150.0) {
+                            let picked = files_ui::pick_files(&format!("Send to {name}"));
+                            self.send_files(&id, picked);
+                        }
+                    }
+                    many => {
+                        theme::panel(ui, |ui| {
+                            ui.label(RichText::new("Open a computer's page to send it files:").font(regular(14.5)).color(p.dim));
+                            for (id, name) in many {
+                                if theme::quiet(ui, name, p.accent).clicked() {
+                                    self.page = Page::Computer(id.clone(), Tab::Files);
+                                }
+                            }
+                        });
+                    }
+                }
+            }
+        }
+        ui.add_space(10.0);
+        if let Some(a) = files_ui::transfer_list(ui, &self.host.transfers) {
+            files_ui::apply(&self.host.transfers, a);
+        }
     }
 
     fn tab_keys(&mut self, ui: &mut egui::Ui, row: Option<&Row>) {
@@ -608,6 +695,34 @@ impl App {
         });
     }
 
+    /// Whose mouse and keyboard are in charge: this Mac's, or the device's.
+    fn mouse_keyboard_panel(&mut self, ui: &mut egui::Ui, r: &Row) {
+        let p = palette(ui);
+        let can = self.host.conns.lock().unwrap().get(&r.id).map(|c| c.control);
+        let mut on = self.host.controller().as_deref() == Some(r.id.as_str());
+        theme::panel(ui, |ui| {
+            let desc = match can {
+                Some(true) | None if on => format!(
+                    "{}'s pointer moves onto this Mac where the screens touch. Ctrl works as ⌘ Command, the Windows key as Control. This Mac's own trackpad keeps working.",
+                    r.name
+                ),
+                Some(true) => format!("Switch on to control this Mac from {} instead. Turn it off to use this Mac's mouse and keyboard on {} again.", r.name, r.name),
+                Some(false) => format!("Update EdgeLink on {} to control this Mac from it.", r.name),
+                None => format!("Connect to {} to use this.", r.name),
+            };
+            theme::row(ui, &format!("Use {}'s mouse and keyboard", r.name), &desc, |ui| {
+                ui.add_enabled_ui(can == Some(true) || on, |ui| {
+                    if theme::toggle(ui, &mut on).changed() {
+                        self.host.set_controller(on.then(|| r.id.clone()));
+                    }
+                });
+            });
+            if on {
+                ui.label(RichText::new(format!("While this is on, this Mac's pointer doesn't move onto {}.", r.name)).font(regular(13.0)).color(p.dim));
+            }
+        });
+    }
+
     fn tab_device(&mut self, ui: &mut egui::Ui, r: &Row) {
         let p = palette(ui);
         Self::section_title(ui, "Device", "Connection details and options for this computer.");
@@ -631,6 +746,8 @@ impl App {
                 line("Connection", if r.status == Status::Connected { "Encrypted (ChaCha20-Poly1305)".into() } else { "Not connected".into() });
             });
         });
+        ui.add_space(6.0);
+        self.mouse_keyboard_panel(ui, r);
         ui.add_space(6.0);
         theme::panel(ui, |ui| {
             if r.status == Status::Connected {
@@ -663,9 +780,14 @@ impl App {
         });
     }
 
-    fn tab_mac_settings(&mut self, ui: &mut egui::Ui) {
+    fn tab_mac_settings(&mut self, ui: &mut egui::Ui, rows: &[Row]) {
         let p = palette(ui);
         Self::section_title(ui, "Settings", "How EdgeLink runs on this Mac.");
+        // Whose mouse and keyboard are in charge, for each paired computer.
+        for r in rows.iter().filter(|r| r.saved) {
+            self.mouse_keyboard_panel(ui, r);
+            ui.add_space(6.0);
+        }
         theme::panel(ui, |ui| {
             theme::row(ui, "Start at login", "Open EdgeLink in the menu bar when you log in, and reconnect automatically.", |ui| {
                 if theme::toggle(ui, &mut self.login_item).changed() {
@@ -847,6 +969,18 @@ impl eframe::App for App {
         ctx.request_repaint_after(Duration::from_millis(500));
         self.take_screenshot(ctx);
         let rows = self.rows();
+
+        // Files dropped anywhere on the window.
+        let dropped = files_ui::dropped(ctx);
+        if !dropped.is_empty() {
+            match self.drop_target(&rows) {
+                Some((id, _)) => self.send_files(&id, dropped),
+                None => {
+                    log("files dropped, but no single connected computer to send them to");
+                    self.page = Page::Computer(MAC_ID.into(), Tab::Files);
+                }
+            }
+        }
 
         let bg = ctx.style().visuals.panel_fill;
         egui::CentralPanel::default()

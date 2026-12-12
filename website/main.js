@@ -5,7 +5,7 @@
 // The buttons then always download the newest release.
 const CONFIG = {
   repo: "akashsinghtkd/edgelink",
-  version: "0.6",
+  version: "0.7",
   macFile: "EdgeLink-mac.zip",
   winFile: "EdgeLink-Setup.exe",
 };

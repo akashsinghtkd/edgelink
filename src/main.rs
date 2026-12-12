@@ -5,6 +5,8 @@ mod client;
 mod clip;
 mod common;
 mod discovery;
+mod files;
+mod files_ui;
 mod keymap;
 mod protocol;
 mod secure;
@@ -47,7 +49,7 @@ fn main() {
         }),
         "autostart" => autostart(args.get(2).map(|s| s.as_str())),
         "test-host" => match args.get(2) {
-            Some(ip) => test_host(ip),
+            Some(ip) => test_host(ip, args.get(3).filter(|a| *a == "--send").and(args.get(4)).map(String::as_str)),
             None => eprintln!("{USAGE}"),
         },
         _ => eprintln!("{USAGE}"),
@@ -95,14 +97,15 @@ fn autostart(arg: Option<&str>) {
 }
 
 /// Plays a short scripted session against a client, to test without real input.
-fn test_host(ip: &str) {
+/// With `send`, also sends that file or folder and waits for files coming back.
+fn test_host(ip: &str, send: Option<&str>) {
     let run = || -> std::io::Result<()> {
         let s = TcpStream::connect((ip, CONTROL_PORT))?;
         s.set_nodelay(true)?;
         s.set_read_timeout(Some(Duration::from_secs(120)))?;
         let secure::Session { mut reader, mut writer, code, .. } = secure::handshake(&s, true)?;
         log(format!("encrypted channel up, pairing code {code}"));
-        writer.send(&Msg::Hello { host_id: "test-host".into(), host_name: "EdgeLink test".into(), proof: None })?;
+        writer.send(&Msg::Hello { host_id: "test-host".into(), host_name: "EdgeLink test".into(), proof: None, features: protocol::features() })?;
         let (w, h) = match reader.recv()? {
             Msg::Welcome { name, os, width, height, new_secret, .. } => {
                 log(format!("accepted by \"{name}\" ({os}), screen {width}x{height}, new pairing: {}", new_secret.is_some()));
@@ -133,10 +136,45 @@ fn test_host(ip: &str) {
             other => log(format!("unexpected {other:?}")),
         }
         writer.send(&Msg::Leave)?;
+        if let Some(path) = send {
+            test_files(reader, writer, path)?;
+        }
         log("test session finished");
         Ok(())
     };
     if let Err(e) = run() {
         log(format!("test failed: {e}"));
     }
+}
+
+/// Send `path` to the client, and save whatever it sends back, until both are done.
+fn test_files(mut reader: secure::SecureReader, writer: secure::SecureWriter, path: &str) -> std::io::Result<()> {
+    use files::{Incoming, Outcome, State, Transfers};
+    use std::sync::{Arc, Mutex};
+    let writer = Arc::new(Mutex::new(writer));
+    let w = writer.clone();
+    let transfers = Arc::new(Transfers::default());
+    let link = files::Link { send: Box::new(move |m| w.lock().unwrap().send(&m).is_ok()), backlog: None };
+    let started = std::time::Instant::now();
+    files::spawn_send(vec![path.into()], false, "client".into(), transfers.clone(), link);
+    let mut incoming = Incoming::new("client", transfers.clone());
+    reader.set_timeout(Some(Duration::from_millis(500)));
+    let expect_back = std::env::var_os("EDGELINK_TEST_EXPECT_BACK").is_some();
+    while started.elapsed() < Duration::from_secs(60) {
+        if let Ok(m) = reader.recv() {
+            if let Outcome::Refuse(batch, reason) = incoming.handle(&m) {
+                writer.lock().unwrap().send(&Msg::FilesCancel { batch, reason })?;
+            }
+        }
+        let list = transfers.snapshot();
+        let out_done = list.iter().any(|t| t.dir == files::Dir::Out && t.state != State::Active);
+        let in_done = list.iter().any(|t| t.dir == files::Dir::In && t.state != State::Active);
+        if out_done && (in_done || !expect_back) {
+            break;
+        }
+    }
+    for t in transfers.snapshot() {
+        log(format!("transfer {:?} {} {}/{} bytes: {:?} saved={:?}", t.dir, t.label, t.done, t.total, t.state, t.saved));
+    }
+    Ok(())
 }

@@ -6,6 +6,7 @@
 
 use super::{autostart, Shared};
 use crate::common::log;
+use crate::files_ui;
 use crate::theme::{self, bold, medium, palette, regular, Palette};
 use eframe::egui::{self, pos2, vec2, Align, Color32, Layout, Rect, RichText, Sense, Stroke};
 use std::net::{TcpListener, TcpStream, UdpSocket};
@@ -263,7 +264,7 @@ fn test_fixtures(shared: &Arc<Shared>) {
     if std::env::var_os("EDGELINK_TEST_PAIR").is_some() {
         let s = shared.clone();
         std::thread::spawn(move || {
-            let ok = s.ask("Akash's MacBook Air", "192.168.1.36", "482913");
+            let ok = s.ask("My MacBook Air", "192.168.1.20", "482913");
             log(format!("test pairing answered: {ok}"));
         });
     }
@@ -272,9 +273,12 @@ fn test_fixtures(shared: &Arc<Shared>) {
         *shared.conn.lock().unwrap() = Some(super::ConnInfo {
             host_id: id,
             host_name: name.clone(),
-            ip: "192.168.1.36".into(),
+            ip: "192.168.1.20".into(),
             since: Instant::now() - Duration::from_secs(3 * 3600),
             clipboard: true,
+            files: true,
+            control: true,
+            in_charge: std::env::var_os("EDGELINK_TEST_IN_CHARGE").is_some(),
         });
         *shared.last_clip.lock().unwrap() =
             Some(("an image (1280 × 720)".into(), "from", Instant::now() - Duration::from_secs(120)));
@@ -408,6 +412,24 @@ impl App {
                 }
             });
             ui.separator();
+            let (title, desc, enabled, mut on) = match conn {
+                Some(c) if c.control => (
+                    "Use this PC's mouse and keyboard",
+                    format!("Move the pointer off this screen onto {}. Ctrl works as ⌘ Command, the Windows key as Control.", c.host_name),
+                    true,
+                    c.in_charge,
+                ),
+                Some(c) => ("Use this PC's mouse and keyboard", format!("Update EdgeLink on {} to use this.", c.host_name), false, false),
+                None => ("Use this PC's mouse and keyboard", "Control your Mac from this PC. Available when your Mac is connected.".to_string(), false, false),
+            };
+            theme::row(ui, title, &desc, |ui| {
+                ui.add_enabled_ui(enabled, |ui| {
+                    if theme::toggle(ui, &mut on).changed() {
+                        self.shared.set_in_charge(on);
+                    }
+                });
+            });
+            ui.separator();
             let (clip_desc, on) = match conn {
                 Some(c) if c.clipboard => ("Copy on one computer, paste on the other. Switched on from your Mac.".to_string(), true),
                 Some(_) => ("Switched off on your Mac (Clipboard tab).".to_string(), false),
@@ -422,6 +444,27 @@ impl App {
                 ui.label(RichText::new(format!("Last shared: {what} {dir} {host} · {}", ago(at))).font(regular(13.0)).color(p.dim));
             }
         });
+    }
+
+    fn files(&mut self, ui: &mut egui::Ui, conn: &Option<super::ConnInfo>) {
+        let hover = files_ui::hovering(ui.ctx());
+        let (target, why) = match conn {
+            Some(c) if c.files => (Some(c.host_name.clone()), String::new()),
+            Some(c) => (None, format!("Update EdgeLink on {} to send files.", c.host_name)),
+            None => (None, "Connect to your Mac to send it files.".to_string()),
+        };
+        if files_ui::drop_zone(ui, target.as_deref(), &why, hover, 120.0) {
+            let picked = files_ui::pick_files(&format!("Send to {}", target.clone().unwrap_or_default()));
+            if !picked.is_empty() {
+                self.shared.send_files(picked);
+            }
+        }
+        if !self.shared.transfers.snapshot().is_empty() {
+            ui.add_space(6.0);
+            if let Some(a) = files_ui::transfer_list(ui, &self.shared.transfers) {
+                files_ui::apply(&self.shared.transfers, a);
+            }
+        }
     }
 
     fn paired(&self, ui: &mut egui::Ui, conn: &Option<super::ConnInfo>) {
@@ -539,6 +582,10 @@ impl eframe::App for App {
         self.take_screenshot(ctx);
 
         let conn = self.shared.conn.lock().unwrap().clone();
+        let dropped = files_ui::dropped(ctx);
+        if !dropped.is_empty() && !self.shared.send_files(dropped) {
+            log("files dropped, but no Mac is connected that can take them");
+        }
         let paired = !self.shared.trusted().is_empty();
         let mode = match (&conn, paired) {
             (Some(_), _) => Mode::Connected,
@@ -558,6 +605,14 @@ impl eframe::App for App {
                     self.hero(ui, &mode);
                     ui.add_space(6.0);
                     let (title, desc) = match (&mode, &conn) {
+                        (Mode::Connected, Some(c)) if c.in_charge => (
+                            format!("Connected to {}", c.host_name),
+                            if self.shared.pointer_on_mac() {
+                                format!("Your pointer is on {} now. Move it back across the edge to return.", c.host_name)
+                            } else {
+                                format!("Move this PC's pointer off the edge of its screen to use {}. Connected {}.", c.host_name, ago(c.since))
+                            },
+                        ),
                         (Mode::Connected, Some(c)) => (
                             format!("Connected to {}", c.host_name),
                             format!("Move the pointer off the edge of your Mac's screen to use this PC. Connected {}.", ago(c.since)),
@@ -580,6 +635,10 @@ impl eframe::App for App {
                         }
                     }
                     ui.add_space(4.0);
+                    if !matches!(mode, Mode::Unpaired) {
+                        self.files(ui, &conn);
+                        ui.add_space(6.0);
+                    }
                     self.settings(ui, &conn);
                     ui.add_space(6.0);
                     self.paired(ui, &conn);

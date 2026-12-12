@@ -2,6 +2,7 @@
 //! replays the host's mouse and keyboard on this machine.
 
 pub mod autostart;
+mod capture;
 mod inject;
 mod prompt;
 mod ui;
@@ -9,6 +10,7 @@ mod ui;
 use crate::clip::{log_clip, Clip, ClipSync};
 use crate::common::{device_name, load, log, os_name, random_hex, save};
 use crate::discovery::spawn_announcer;
+use crate::files::{self, Incoming, Outcome, Transfers};
 use crate::protocol::*;
 use crate::secure;
 use inject::Injector;
@@ -52,6 +54,12 @@ pub struct ConnInfo {
     pub ip: String,
     pub since: Instant,
     pub clipboard: bool,
+    /// The host can send and receive files.
+    pub files: bool,
+    /// The host can be driven by this PC's mouse and keyboard.
+    pub control: bool,
+    /// This PC's mouse and keyboard are in charge (set by the host).
+    pub in_charge: bool,
 }
 
 /// A host asking to pair, waiting for the user's answer in the window.
@@ -84,9 +92,14 @@ pub struct Shared {
     pub conn: Mutex<Option<ConnInfo>>,
     pub pending: Mutex<Option<PairRequest>>,
     pub last_clip: Mutex<Option<(String, &'static str, Instant)>>,
+    /// Files sent and received, for the window.
+    pub transfers: Arc<Transfers>,
     /// Set by the window: bring it to the front (pairing request) / redraw it.
     ui_show: OnceLock<Box<dyn Fn() + Send + Sync>>,
     ui_wake: OnceLock<Box<dyn Fn() + Send + Sync>>,
+    self_ref: OnceLock<std::sync::Weak<Shared>>,
+    /// Messages to the connected host that aren't replies: (generation, queue).
+    ctl_out: Mutex<Option<(u64, mpsc::Sender<Msg>)>>,
 }
 
 impl Shared {
@@ -129,6 +142,37 @@ impl Shared {
     pub fn set_ui(&self, show: impl Fn() + Send + Sync + 'static, wake: impl Fn() + Send + Sync + 'static) {
         let _ = self.ui_show.set(Box::new(show));
         let _ = self.ui_wake.set(Box::new(wake));
+    }
+
+    /// Send files and folders to the connected Mac. False if there is none that can take them.
+    pub fn send_files(&self, paths: Vec<std::path::PathBuf>) -> bool {
+        let Some(conn) = self.conn.lock().unwrap().clone().filter(|c| c.files) else { return false };
+        let Some((gen, writer, _)) = self.clip_out.lock().unwrap().clone() else { return false };
+        let me = self.self_ref.get().and_then(|w| w.upgrade());
+        let link = files::Link {
+            send: Box::new(move |m| {
+                // Stop if this connection was replaced.
+                if me.as_ref().map(|s| *s.active.lock().unwrap() != gen).unwrap_or(false) {
+                    return false;
+                }
+                writer.lock().unwrap().send(&m).is_ok()
+            }),
+            backlog: None,
+        };
+        files::spawn_send(paths, false, conn.host_name, self.transfers.clone(), link);
+        true
+    }
+
+    /// Ask the Mac to use this PC's mouse and keyboard (or stop).
+    pub fn set_in_charge(&self, on: bool) {
+        if let Some((_, tx)) = self.ctl_out.lock().unwrap().as_ref() {
+            let _ = tx.send(Msg::SetRole { controller: on });
+        }
+    }
+
+    /// The pointer is on the Mac right now.
+    pub fn pointer_on_mac(&self) -> bool {
+        capture::is_remote()
     }
 
     fn note_clip(&self, c: &Clip, dir: &'static str) {
@@ -205,7 +249,20 @@ pub fn start(opts: Options) -> Arc<Shared> {
         last_clip: Mutex::new(None),
         ui_show: OnceLock::new(),
         ui_wake: OnceLock::new(),
+        transfers: Arc::new(Transfers::default()),
+        self_ref: OnceLock::new(),
+        ctl_out: Mutex::new(None),
     });
+    let _ = shared.self_ref.set(Arc::downgrade(&shared));
+    {
+        let w = Arc::downgrade(&shared);
+        shared.transfers.set_wake(move || {
+            if let Some(s) = w.upgrade() {
+                s.wake();
+            }
+        });
+    }
+    files::clean_clip_dir();
 
     // Local copies go to the host, if it has the shared clipboard switched on.
     let weak = Arc::downgrade(&shared);
@@ -280,8 +337,11 @@ fn handle(shared: Arc<Shared>, s: TcpStream, peer: &str) -> std::io::Result<()> 
     s.set_nodelay(true)?;
     s.set_read_timeout(Some(Duration::from_secs(15)))?;
     let secure::Session { mut reader, mut writer, transcript, code } = secure::handshake(&s, false)?;
-    let (host_id, host_name, proof) = match reader.recv()? {
-        Msg::Hello { host_id, host_name, proof } => (host_id, host_name, proof),
+    let (host_id, host_name, proof, host_files, host_control) = match reader.recv()? {
+        Msg::Hello { host_id, host_name, proof, features } => {
+            let has = |f: &str| features.iter().any(|x| x == f);
+            (host_id, host_name, proof, has(FEATURE_FILES), has(FEATURE_CONTROL))
+        }
         other => {
             log(format!("{peer}: unexpected first message {other:?}"));
             return Ok(());
@@ -336,6 +396,7 @@ fn handle(shared: Arc<Shared>, s: TcpStream, peer: &str) -> std::io::Result<()> 
         new_secret,
         proof: my_proof,
         clipboard: true,
+        features: features(),
     })?;
     let writer = Arc::new(Mutex::new(writer));
     let gen = {
@@ -351,9 +412,34 @@ fn handle(shared: Arc<Shared>, s: TcpStream, peer: &str) -> std::io::Result<()> 
         ip: peer.to_string(),
         since: Instant::now(),
         clipboard: false,
+        files: host_files,
+        control: host_control,
+        in_charge: false,
     });
+    // Queue for this PC's own input (when it is in charge) and role requests.
+    let (ctl_tx, ctl_rx) = mpsc::channel::<Msg>();
+    {
+        let w = writer.clone();
+        thread::spawn(move || {
+            for m in ctl_rx {
+                if w.lock().unwrap().send(&m).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    *shared.ctl_out.lock().unwrap() = Some((gen, ctl_tx.clone()));
     shared.wake();
+    if let Some(path) = std::env::var_os("EDGELINK_TEST_SEND") {
+        // Testing: send a file to the host as soon as it connects.
+        let s2 = shared.clone();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_secs(3));
+            s2.send_files(vec![path.into()]);
+        });
+    }
 
+    let mut incoming = Incoming::new(&host_name, shared.transfers.clone());
     let result = loop {
         let m = match reader.recv() {
             Ok(m) => m,
@@ -361,6 +447,14 @@ fn handle(shared: Arc<Shared>, s: TcpStream, peer: &str) -> std::io::Result<()> 
         };
         if *shared.active.lock().unwrap() != gen {
             break Ok(()); // a newer connection took over
+        }
+        match incoming.handle(&m) {
+            Outcome::NotMine => {}
+            Outcome::Handled | Outcome::ClipReady(_) => continue,
+            Outcome::Refuse(batch, reason) => {
+                writer.lock().unwrap().send(&Msg::FilesCancel { batch, reason })?;
+                continue;
+            }
         }
         let mut inj = shared.injector.lock().unwrap();
         match m {
@@ -373,6 +467,19 @@ fn handle(shared: Arc<Shared>, s: TcpStream, peer: &str) -> std::io::Result<()> 
             Msg::Scroll { dx, dy } => inj.scroll(dx, dy),
             Msg::Key { hid, down } => inj.key(hid, down),
             Msg::Leave => inj.release_all(),
+            Msg::Role { controller, edges } => {
+                drop(inj);
+                log(format!("this PC's mouse and keyboard {} ({} shared edge(s))", if controller { "are in charge" } else { "are not in charge" }, edges.len()));
+                capture::configure(controller.then(|| ctl_tx.clone()), edges);
+                if let Some(c) = shared.conn.lock().unwrap().as_mut().filter(|c| c.host_id == host_id) {
+                    c.in_charge = controller;
+                }
+                shared.wake();
+            }
+            Msg::ReturnTo { x, y } => {
+                drop(inj);
+                capture::returned(x, y);
+            }
             Msg::Ping => {
                 drop(inj);
                 writer.lock().unwrap().send(&Msg::Pong)?;
@@ -401,6 +508,12 @@ fn handle(shared: Arc<Shared>, s: TcpStream, peer: &str) -> std::io::Result<()> 
             _ => {}
         }
     };
+    drop(incoming);
+    if *shared.active.lock().unwrap() == gen {
+        capture::configure(None, vec![]);
+        *shared.ctl_out.lock().unwrap() = None;
+    }
+    drop(ctl_tx);
     shared.injector.lock().unwrap().release_all();
     {
         let mut out = shared.clip_out.lock().unwrap();

@@ -160,6 +160,10 @@ p { margin: 0; }
 .feat-demo .l { left: 9%; }
 .feat-demo .r { right: 9%; top: 30px; }
 .crossing .dot { position: absolute; top: 52px; left: 20%; width: 12px; height: 12px; background: #fff; border-radius: 50%; box-shadow: 0 0 0 3px rgba(47, 107, 255, .6), 0 0 16px 4px rgba(47, 107, 255, .7); animation: cross 3.2s cubic-bezier(.6, 0, .3, 1) infinite; }
+/* The other way round: the PC's pointer goes onto the Mac. */
+.crossing.back .dot { animation-direction: reverse; }
+.clip.files .card { width: 28px; height: 34px; border-radius: 3px 10px 3px 3px; }
+.clip.files .card::after { background: linear-gradient(180deg, #2f6bff, #6aa1ff); }
 @keyframes cross { 0% { left: 20%; top: 46px; } 45% { left: 45%; top: 56px; } 55% { left: 55%; top: 60px; } 100% { left: 76%; top: 74px; } }
 .clip .card { position: absolute; top: 44px; left: 22%; width: 34px; height: 26px; border-radius: 5px; background: #fff; box-shadow: 0 6px 14px rgba(0, 0, 0, .25); animation: fly 3.2s cubic-bezier(.6, 0, .3, 1) infinite; }
 .clip .card::after { content: ""; position: absolute; inset: 4px; border-radius: 3px; background: linear-gradient(135deg, #ffb36b, #ff6b8a); }

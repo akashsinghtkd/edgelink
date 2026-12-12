@@ -210,9 +210,64 @@ pub fn hid_to_win(hid: u16) -> Option<(u16, bool)> {
     })
 }
 
+/// Windows scan code (+ E0 prefix) -> HID usage: the reverse of `hid_to_win`,
+/// so a PC driving a Mac gets Ctrl -> Command, Windows key -> Control, Alt -> Option.
+#[allow(dead_code)]
+pub fn win_to_hid(scan: u16, extended: bool) -> Option<u16> {
+    static TABLE: std::sync::OnceLock<std::collections::HashMap<(u16, bool), u16>> = std::sync::OnceLock::new();
+    let t = TABLE.get_or_init(|| {
+        let mut m = std::collections::HashMap::new();
+        for hid in 0u16..=0xFF {
+            if let Some(k) = hid_to_win(hid) {
+                m.entry(k).or_insert(hid);
+            }
+        }
+        m
+    });
+    t.get(&(scan, extended)).copied().or_else(|| match (scan, extended) {
+        // Keys Windows reports with a different prefix than it accepts.
+        (0x36, true) => Some(HID_RSHIFT),
+        (0x45, true) => Some(0x53), // Num Lock
+        _ => None,
+    })
+}
+
+/// HID usage -> macOS virtual key code: the reverse of `mac_to_hid`.
+#[allow(dead_code)]
+pub fn hid_to_mac(hid: u16) -> Option<u16> {
+    static TABLE: std::sync::OnceLock<std::collections::HashMap<u16, u16>> = std::sync::OnceLock::new();
+    let t = TABLE.get_or_init(|| {
+        let mut m = std::collections::HashMap::new();
+        for code in 0u16..128 {
+            if let Some(h) = mac_to_hid(code) {
+                m.entry(h).or_insert(code);
+            }
+        }
+        m
+    });
+    t.get(&hid).copied()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_to_mac_roundtrip_and_shortcuts() {
+        // Every key a Mac can send comes back to the same Mac key from Windows.
+        for code in 0u16..128 {
+            if let Some(hid) = mac_to_hid(code) {
+                let (scan, ext) = hid_to_win(hid).unwrap();
+                let back = win_to_hid(scan, ext).and_then(hid_to_mac).unwrap();
+                assert_eq!(mac_to_hid(back), mac_to_hid(code), "mac {code}");
+            }
+        }
+        assert_eq!(win_to_hid(0x1D, false).and_then(hid_to_mac), Some(55)); // Ctrl -> Command
+        assert_eq!(win_to_hid(0x5B, true).and_then(hid_to_mac), Some(59)); // Win -> Control
+        assert_eq!(win_to_hid(0x38, false).and_then(hid_to_mac), Some(58)); // Alt -> Option
+        assert_eq!(win_to_hid(0x2E, false).and_then(hid_to_mac), Some(8)); // C
+        assert_eq!(win_to_hid(0x48, true).and_then(hid_to_mac), Some(126)); // Up
+    }
 
     #[test]
     fn every_mac_key_reaches_windows() {

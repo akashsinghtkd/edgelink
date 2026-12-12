@@ -9,7 +9,7 @@
   <meta property="og:description" content="Glide from your Mac to your PC with one mouse and keyboard. Copy on one, paste on the other.">
   <meta name="theme-color" content="#0b1020">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
   </script>
@@ -129,6 +129,18 @@
           <p>Copy text or an image on one computer and paste it on the other. Passwords from password managers are never shared.</p>
           <div class="feat-demo clip" aria-hidden="true"><div class="scr l"></div><div class="scr r"></div><div class="card"></div></div>
         </article>
+        <article class="feat big reveal">
+          <div class="feat-icon"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M4 13v6a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-6"/></svg></div>
+          <h3>Send files and folders</h3>
+          <p>Drop files on the EdgeLink window and they land in Downloads on the other computer — any size, encrypted, without slowing your pointer.</p>
+          <div class="feat-demo clip files" aria-hidden="true"><div class="scr l"></div><div class="scr r"></div><div class="card"></div></div>
+        </article>
+        <article class="feat big reveal">
+          <div class="feat-icon"><svg viewBox="0 0 24 24"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg></div>
+          <h3>Either computer in charge</h3>
+          <p>Use your Mac's keyboard and trackpad on the PC — or flip one switch and use the PC's mouse and keyboard on your Mac instead.</p>
+          <div class="feat-demo crossing back" aria-hidden="true"><div class="scr l"></div><div class="scr r"></div><div class="dot"></div></div>
+        </article>
         <article class="feat reveal">
           <div class="feat-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="9" height="7" rx="1.5"/><rect x="12" y="10" width="9" height="9" rx="1.5"/></svg></div>
           <h3>Arrange like Displays</h3>
@@ -146,8 +158,8 @@
         </article>
         <article class="feat reveal">
           <div class="feat-icon"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="11" rx="2"/><path d="M6 11h.01M10 11h.01M14 11h.01M18 11h.01M7 14.5h10"/></svg></div>
-          <h3>Mac shortcuts on Windows</h3>
-          <p>⌘C, ⌘V and friends just work — Command becomes Ctrl automatically.</p>
+          <h3>Shortcuts feel native</h3>
+          <p>⌘C on your Mac is Ctrl+C on the PC, and the other way round. Keys are swapped automatically.</p>
         </article>
         <article class="feat reveal">
           <div class="feat-icon"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="5" ry="8"/><path d="M12 4v5"/></svg></div>
@@ -253,7 +265,8 @@
         <details class="reveal"><summary>Do I need a special mouse or keyboard?</summary><p>No. Any mouse or keyboard connected to your Mac works — wired, Bluetooth, a USB receiver, or the MacBook's own trackpad and keyboard.</p></details>
         <details class="reveal"><summary>Do both computers need to be on the same network?</summary><p>Yes — the same Wi‑Fi or wired network at home or in the office. EdgeLink never sends your input over the internet.</p></details>
         <details class="reveal"><summary>What happens when I restart?</summary><p>EdgeLink starts with your computer and reconnects automatically. You only approve a computer once.</p></details>
-        <details class="reveal"><summary>Can I copy files between computers?</summary><p>Text and images today. Copying files is coming in a later update.</p></details>
+        <details class="reveal"><summary>Can I copy files between computers?</summary><p>Yes. Drop files or folders on the EdgeLink window (or click it to choose them) and they arrive in Downloads on the other computer. Text and images also travel through the shared clipboard.</p></details>
+        <details class="reveal"><summary>Can I use my PC's mouse and keyboard on the Mac?</summary><p>Yes. Switch on “Use this PC's mouse and keyboard” in EdgeLink on the PC (or on the Mac, under the PC's Device page), then move the pointer off the PC's screen towards the Mac. Ctrl works as ⌘ Command.</p></details>
         <details class="reveal"><summary>My pointer is stuck on the other screen!</summary><p>Press <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>Command</kbd> + <kbd>Esc</kbd> on your Mac to bring it straight back.</p></details>
         <details class="reveal"><summary>Does it work with Android or iPhone?</summary><p>Android support is planned. iPhone and iPad don't allow apps to receive a mouse and keyboard this way.</p></details>
       </div>
@@ -276,7 +289,7 @@
     <p class="muted">© <span id="year">2026</span> EdgeLink<span id="src-wrap"> · <a href="#" id="src-link">Source code</a></span></p>
   </footer>
 
-  <script type="module" src="main.js?v=7"></script>
-  <script type="module" src="hero3d.js?v=7"></script>
+  <script type="module" src="main.js?v=8"></script>
+  <script type="module" src="hero3d.js?v=8"></script>
 </body>
 </html>
