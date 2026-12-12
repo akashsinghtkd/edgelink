@@ -8,7 +8,12 @@ const CONFIG = {
   version: "0.7",
   macFile: "EdgeLink-mac.zip",
   winFile: "EdgeLink-Setup.exe",
+  // The Microsoft Store ID (12 characters, like 9NBLGGH4NNS1), from Partner Center ›
+  // Product identity or the end of the app's Store link. Leave empty until the app
+  // has passed certification; the Windows card then shows only the installer.
+  storeId: "",
 };
+const storeUrl = CONFIG.storeId ? `https://apps.microsoft.com/detail/${CONFIG.storeId}?mode=direct` : null;
 
 const releases = CONFIG.repo ? `https://github.com/${CONFIG.repo}/releases` : null;
 const downloadUrl = (os) =>
@@ -35,6 +40,18 @@ document.querySelectorAll("[data-dl]").forEach((a) => {
     }
   }
 });
+// Once EdgeLink is in the Microsoft Store, that's the main Windows download
+// (no SmartScreen warning, automatic updates); the installer stays as a second choice.
+if (storeUrl) {
+  const store = document.getElementById("dl-store");
+  store.href = storeUrl;
+  store.hidden = false;
+  document.getElementById("dl-store-help").hidden = false;
+  const exe = document.getElementById("dl-exe");
+  exe.className = "btn btn-outline btn-lg block";
+  exe.textContent = "Or download the installer";
+  document.getElementById("dl-exe-help").querySelector("summary").textContent = "Using the installer instead?";
+}
 // Highlight the visitor's own system.
 const mine = isWindows ? "win" : isMac ? "mac" : null;
 if (mine) {

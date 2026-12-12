@@ -211,6 +211,13 @@ p { margin: 0; }
 .dl-card.recommended { border-color: rgba(47, 107, 255, .45); box-shadow: 0 0 0 4px rgba(47, 107, 255, .08), var(--shadow); }
 .dl-os { width: 46px; height: 46px; margin: 0 auto 14px; color: var(--ink); }
 .dl-card .meta { color: var(--dim); font-size: 14.5px; margin: 6px 0 22px; }
+.btn-store { display: flex; align-items: center; justify-content: center; gap: 12px; background: #111318; color: #fff; text-align: left; line-height: 1.1; margin-bottom: 12px; }
+.btn-store:hover { background: #000; }
+.btn-store svg { width: 24px; height: 24px; flex: none; }
+.btn-store small { display: block; font-size: 11.5px; font-weight: 500; opacity: .75; }
+.btn-outline { background: transparent; color: var(--ink); border-color: var(--line); }
+.btn-outline:hover { border-color: var(--blue); color: var(--blue); }
+[hidden] { display: none !important; }
 .dl-help { text-align: left; margin-top: 18px; font-size: 14.5px; color: var(--ink-2); }
 .dl-help summary { cursor: pointer; color: var(--blue); font-weight: 600; text-align: center; }
 .dl-help ol { padding-left: 20px; margin: 12px 0 0; display: grid; gap: 6px; }

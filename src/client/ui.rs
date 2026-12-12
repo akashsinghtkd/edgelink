@@ -406,11 +406,20 @@ impl App {
         theme::panel(ui, |ui| {
             ui.label(RichText::new("Settings").font(bold(17.0)));
             ui.add_space(2.0);
-            theme::row(ui, "Start with Windows", "Runs quietly in the tray after you sign in.", |ui| {
-                if theme::toggle(ui, &mut self.autostart).changed() && !autostart::set(self.autostart) {
-                    self.autostart = autostart::enabled();
-                }
-            });
+            if autostart::packaged() {
+                // Store copy: Windows owns the switch (Settings › Apps › Startup).
+                theme::row(ui, "Start with Windows", "Runs quietly in the tray after you sign in. Switch it on or off in Windows Settings › Apps › Startup.", |ui| {
+                    if theme::secondary(ui, "Open").clicked() {
+                        autostart::open_settings();
+                    }
+                });
+            } else {
+                theme::row(ui, "Start with Windows", "Runs quietly in the tray after you sign in.", |ui| {
+                    if theme::toggle(ui, &mut self.autostart).changed() && !autostart::set(self.autostart) {
+                        self.autostart = autostart::enabled();
+                    }
+                });
+            }
             ui.separator();
             let (title, desc, enabled, mut on) = match conn {
                 Some(c) if c.control => (

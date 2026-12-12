@@ -9,7 +9,7 @@
   <meta property="og:description" content="Glide from your Mac to your PC with one mouse and keyboard. Copy on one, paste on the other.">
   <meta name="theme-color" content="#0b1020">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
   </script>
@@ -240,9 +240,22 @@
         <article class="dl-card reveal" id="dl-win">
           <svg class="dl-os" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.4 4.5v7H3zM11.3 4.4 21 3v8.5h-9.7zM3 12.4h7.4v7.1L3 18.5zM11.3 12.4H21V21l-9.7-1.4z"/></svg>
           <h3>EdgeLink for Windows</h3>
-          <p class="meta">Windows 10 or 11 · 64‑bit · installer, no admin needed</p>
-          <a class="btn btn-primary btn-lg block" data-dl="win" href="#">Download for Windows</a>
-          <details class="dl-help">
+          <p class="meta">Windows 10 or 11 · 64‑bit · no admin needed</p>
+          <a class="btn btn-store btn-lg block" id="dl-store" href="#" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.4 4.5v7H3zM11.3 4.4 21 3v8.5h-9.7zM3 12.4h7.4v7.1L3 18.5zM11.3 12.4H21V21l-9.7-1.4z"/></svg>
+            <span><small>Get it from</small>Microsoft Store</span>
+          </a>
+          <a class="btn btn-primary btn-lg block" data-dl="win" id="dl-exe" href="#">Download for Windows</a>
+          <details class="dl-help" id="dl-store-help" hidden>
+            <summary>Installing from the Microsoft Store</summary>
+            <ol>
+              <li>Click <b>Get it from Microsoft Store</b>, then <b>Get</b> or <b>Install</b>. No “Windows protected your PC” warning, and updates arrive automatically.</li>
+              <li>Open <b>EdgeLink</b> from the Start menu. It lives in the system tray.</li>
+              <li>If Windows asks about network access, choose <b>Private networks</b> → <b>Allow</b>.</li>
+              <li>To start it at sign‑in, switch it on in <b>Settings › Apps › Startup</b>.</li>
+            </ol>
+          </details>
+          <details class="dl-help" id="dl-exe-help">
             <summary>First time opening it?</summary>
             <ol>
               <li>Run <b>EdgeLink-Setup.exe</b>. If Windows shows “Windows protected your PC”, click <b>More info</b> → <b>Run anyway</b>.</li>
@@ -252,7 +265,7 @@
           </details>
         </article>
       </div>
-      <p class="dl-version reveal" id="dl-version">Latest version 0.6 · <a href="#" id="dl-all">All releases</a></p>
+      <p class="dl-version reveal" id="dl-version">Latest version 0.7 · <a href="#" id="dl-all">All releases</a></p>
     </section>
 
     <!-- ========================================================== faq -->
@@ -265,6 +278,7 @@
         <details class="reveal"><summary>Do I need a special mouse or keyboard?</summary><p>No. Any mouse or keyboard connected to your Mac works — wired, Bluetooth, a USB receiver, or the MacBook's own trackpad and keyboard.</p></details>
         <details class="reveal"><summary>Do both computers need to be on the same network?</summary><p>Yes — the same Wi‑Fi or wired network at home or in the office. EdgeLink never sends your input over the internet.</p></details>
         <details class="reveal"><summary>What happens when I restart?</summary><p>EdgeLink starts with your computer and reconnects automatically. You only approve a computer once.</p></details>
+        <details class="reveal"><summary>Why does Windows say “Windows protected your PC”?</summary><p>That warning appears for downloaded apps that aren't signed with a paid certificate. EdgeLink is safe to run: click <b>More info</b> → <b>Run anyway</b>. To avoid it entirely, install EdgeLink from the Microsoft Store, which checks and signs the app.</p></details>
         <details class="reveal"><summary>Can I copy files between computers?</summary><p>Yes. Drop files or folders on the EdgeLink window (or click it to choose them) and they arrive in Downloads on the other computer. Text and images also travel through the shared clipboard.</p></details>
         <details class="reveal"><summary>Can I use my PC's mouse and keyboard on the Mac?</summary><p>Yes. Switch on “Use this PC's mouse and keyboard” in EdgeLink on the PC (or on the Mac, under the PC's Device page), then move the pointer off the PC's screen towards the Mac. Ctrl works as ⌘ Command.</p></details>
         <details class="reveal"><summary>My pointer is stuck on the other screen!</summary><p>Press <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>Command</kbd> + <kbd>Esc</kbd> on your Mac to bring it straight back.</p></details>
@@ -286,10 +300,10 @@
   <footer class="footer">
     <div class="brand small"><img src="assets/logo.svg" alt="" width="22" height="22"><span>EdgeLink</span></div>
     <p>Made for people with more than one computer on their desk.</p>
-    <p class="muted">© <span id="year">2026</span> EdgeLink<span id="src-wrap"> · <a href="#" id="src-link">Source code</a></span></p>
+    <p class="muted">© <span id="year">2026</span> EdgeLink<span id="src-wrap"> · <a href="#" id="src-link">Source code</a></span> · <a href="privacy.html">Privacy</a></p>
   </footer>
 
-  <script type="module" src="main.js?v=8"></script>
-  <script type="module" src="hero3d.js?v=8"></script>
+  <script type="module" src="main.js?v=9"></script>
+  <script type="module" src="hero3d.js?v=9"></script>
 </body>
 </html>
