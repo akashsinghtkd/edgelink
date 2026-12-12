@@ -5,7 +5,7 @@
 // The buttons then always download the newest release.
 const CONFIG = {
   repo: "akashsinghtkd/edgelink",
-  version: "0.7",
+  version: "0.7.2",
   macFile: "EdgeLink-mac.zip",
   winFile: "EdgeLink-Setup.exe",
   // The Microsoft Store ID (12 characters, like 9NBLGGH4NNS1), from Partner Center ›
