@@ -14,13 +14,43 @@ mod win {
     use std::mem::size_of;
     use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+    use std::time::{Duration, Instant};
+    use windows_sys::Win32::UI::Accessibility::MOUSEKEYS;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, XBUTTON1, XBUTTON2,
+        GetCursorInfo, GetSystemMetrics, SystemParametersInfoW, CURSORINFO, CURSOR_SHOWING, MKF_AVAILABLE,
+        MKF_MOUSEKEYSON, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_MOUSEPRESENT, SPI_GETMOUSEKEYS,
+        SPI_SETMOUSEKEYS, XBUTTON1, XBUTTON2,
     };
 
     pub struct Injector {
         held_keys: HashSet<u16>,
         held_buttons: HashSet<u8>,
+        /// Mouse Keys as they were before we switched it on to keep the pointer visible.
+        mouse_keys_before: Option<MOUSEKEYS>,
+        last_visibility_check: Option<Instant>,
+        blocked_logged: bool,
+    }
+
+    fn cursor_flags() -> u32 {
+        let mut ci: CURSORINFO = unsafe { std::mem::zeroed() };
+        ci.cbSize = size_of::<CURSORINFO>() as u32;
+        if unsafe { GetCursorInfo(&mut ci) } == 0 {
+            return CURSOR_SHOWING; // can't tell; assume it's fine
+        }
+        ci.flags
+    }
+
+    fn get_mouse_keys() -> Option<MOUSEKEYS> {
+        let mut mk: MOUSEKEYS = unsafe { std::mem::zeroed() };
+        mk.cbSize = size_of::<MOUSEKEYS>() as u32;
+        let ok = unsafe { SystemParametersInfoW(SPI_GETMOUSEKEYS, mk.cbSize, &mut mk as *mut _ as *mut _, 0) };
+        (ok != 0).then_some(mk)
+    }
+
+    /// Changes only this sign-in session (not saved to the user's settings).
+    fn set_mouse_keys(mut mk: MOUSEKEYS) -> bool {
+        mk.cbSize = size_of::<MOUSEKEYS>() as u32;
+        unsafe { SystemParametersInfoW(SPI_SETMOUSEKEYS, mk.cbSize, &mut mk as *mut _ as *mut _, 0) != 0 }
     }
 
     impl Injector {
@@ -29,7 +59,13 @@ mod win {
             unsafe {
                 SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
             }
-            Injector { held_keys: HashSet::new(), held_buttons: HashSet::new() }
+            Injector {
+                held_keys: HashSet::new(),
+                held_buttons: HashSet::new(),
+                mouse_keys_before: None,
+                last_visibility_check: None,
+                blocked_logged: false,
+            }
         }
 
         /// Size of the whole desktop (all monitors), in pixels.
@@ -49,16 +85,60 @@ mod win {
 
         pub fn entered(&mut self) {}
 
-        fn send_mouse(&self, flags: u32, dx: i32, dy: i32, data: i32) {
+        fn send_mouse(&mut self, flags: u32, dx: i32, dy: i32, data: i32) {
             let input = INPUT {
                 r#type: INPUT_MOUSE,
                 Anonymous: INPUT_0 {
                     mi: MOUSEINPUT { dx, dy, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 },
                 },
             };
-            unsafe {
-                SendInput(1, &input, size_of::<INPUT>() as i32);
+            let sent = unsafe { SendInput(1, &input, size_of::<INPUT>() as i32) };
+            self.note_sent(sent);
+        }
+
+        /// Windows drops our input while an app running as administrator is in front.
+        fn note_sent(&mut self, sent: u32) {
+            if sent == 0 && !self.blocked_logged {
+                crate::common::log("Windows blocked the Mac's input (an app running as administrator is probably in front)");
             }
+            self.blocked_logged = sent == 0;
+        }
+
+        /// Windows stops drawing the pointer when it thinks no mouse is in use (for example
+        /// no mouse plugged in), even while we move it. Switching on Mouse Keys makes
+        /// Windows draw it again, as other mouse-sharing apps do. Undone in `restore_pointer`.
+        fn keep_pointer_visible(&mut self) {
+            let now = Instant::now();
+            if self.mouse_keys_before.is_some()
+                || self.last_visibility_check.is_some_and(|t| now - t < Duration::from_millis(250))
+            {
+                return;
+            }
+            self.last_visibility_check = Some(now);
+            let flags = cursor_flags();
+            if flags & CURSOR_SHOWING != 0 {
+                return;
+            }
+            let Some(before) = get_mouse_keys() else { return };
+            if before.dwFlags & MKF_MOUSEKEYSON != 0 {
+                return; // already on, and the user's own choice
+            }
+            let mut on = before;
+            on.dwFlags |= MKF_MOUSEKEYSON | MKF_AVAILABLE;
+            if set_mouse_keys(on) {
+                self.mouse_keys_before = Some(before);
+                let mouse = unsafe { GetSystemMetrics(SM_MOUSEPRESENT) } != 0;
+                crate::common::log(format!(
+                    "Windows was hiding the pointer (cursor flags {flags}, mouse present: {mouse}); showing it while the Mac is in control"
+                ));
+            }
+        }
+
+        fn restore_pointer(&mut self) {
+            if let Some(before) = self.mouse_keys_before.take() {
+                set_mouse_keys(before);
+            }
+            self.last_visibility_check = None;
         }
 
         pub fn move_to(&mut self, x: i32, y: i32) {
@@ -66,6 +146,7 @@ mod win {
             let nx = ((x.clamp(0, w - 1) as f64) * 65535.0 / ((w - 1).max(1) as f64)).round() as i32;
             let ny = ((y.clamp(0, h - 1) as f64) * 65535.0 / ((h - 1).max(1) as f64)).round() as i32;
             self.send_mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, nx, ny, 0);
+            self.keep_pointer_visible();
         }
 
         pub fn button(&mut self, button: u8, down: bool) {
@@ -117,9 +198,8 @@ mod win {
                 r#type: INPUT_KEYBOARD,
                 Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: 0, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
             };
-            unsafe {
-                SendInput(1, &input, size_of::<INPUT>() as i32);
-            }
+            let sent = unsafe { SendInput(1, &input, size_of::<INPUT>() as i32) };
+            self.note_sent(sent);
         }
 
         /// Let go of everything, so nothing stays "stuck" when the pointer leaves.
@@ -130,6 +210,7 @@ mod win {
             for b in self.held_buttons.clone() {
                 self.button(b, false);
             }
+            self.restore_pointer();
         }
     }
 }
