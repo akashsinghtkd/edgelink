@@ -52,6 +52,21 @@ if (storeUrl) {
   exe.textContent = "Or download the installer";
   document.getElementById("dl-exe-help").querySelector("summary").textContent = "Using the installer instead?";
 }
+// Tell Google Tag Manager about real downloads (not the buttons that only scroll to
+// the download section). In GTM, use a Custom Event trigger named "edgelink_download";
+// the variables are download_os (mac / windows) and download_type (zip / installer / store).
+document.querySelectorAll("#download [data-dl], #dl-store").forEach((a) => {
+  a.addEventListener("click", () => {
+    const os = a.id === "dl-store" || a.dataset.dl === "win" ? "windows" : "mac";
+    const type = a.id === "dl-store" ? "store" : os === "mac" ? "zip" : "installer";
+    (window.dataLayer = window.dataLayer || []).push({
+      event: "edgelink_download",
+      download_os: os,
+      download_type: type,
+      download_version: CONFIG.version,
+    });
+  });
+});
 // Highlight the visitor's own system.
 const mine = isWindows ? "win" : isMac ? "mac" : null;
 if (mine) {
