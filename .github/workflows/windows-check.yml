@@ -1,0 +1,23 @@
+name: Windows check
+on:
+  push:
+    branches: [ci-windows-check]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test
+      - run: cargo build
+      - name: Pair and send input on real Windows
+        shell: bash
+        run: |
+          export EDGELINK_CONFIG_DIR="$RUNNER_TEMP/c"
+          ./target/debug/edgelink.exe client --headless --auto-accept > client.log 2>&1 &
+          sleep 4
+          EDGELINK_CONFIG_DIR="$RUNNER_TEMP/h" ./target/debug/edgelink.exe test-host 127.0.0.1 2>&1 | tee host.log
+          echo "--- client"; cat client.log
+          grep -q "test session finished" host.log
