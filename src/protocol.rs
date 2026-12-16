@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const APP: &str = "edgelink";
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;
 pub const DISCOVERY_PORT: u16 = 47800;
 pub const CONTROL_PORT: u16 = 47801;
 

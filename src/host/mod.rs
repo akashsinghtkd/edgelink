@@ -393,7 +393,8 @@ impl Host {
         // Long timeout: the user may be reading the popup on the other screen.
         reader.set_timeout(Some(Duration::from_secs(120)));
         let proof = saved_secret.as_deref().map(|sec| secure::proof(sec, "host", &transcript));
-        if saved_secret.is_none() {
+        // `manual` too: a saved device that was reset asks for approval again.
+        if saved_secret.is_none() || manual {
             self.status.lock().unwrap().insert(id.to_string(), Status::Requesting(Some(code.clone())));
             log(format!("asking \"{}\" for approval, code {code}", d.name));
         }
